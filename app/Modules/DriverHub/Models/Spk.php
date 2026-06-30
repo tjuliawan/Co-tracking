@@ -1,0 +1,195 @@
+<?php
+
+namespace App\Modules\DriverHub\Models;
+
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+
+class Spk extends Model
+{
+    protected $table = 'drv_tr_spk_h';
+
+    // Status mengikuti sequence diagram single trip:
+    //   issued → accepted → in_progress → closed
+    //   side: expired, cancelled
+    public const STATUS_ISSUED      = 'issued';
+    public const STATUS_ACCEPTED    = 'accepted';
+    public const STATUS_IN_PROGRESS = 'in_progress';
+    public const STATUS_CLOSED      = 'closed';
+    public const STATUS_EXPIRED     = 'expired';
+    public const STATUS_CANCELLED   = 'cancelled';
+
+    // Status proses pengajuan pembatalan (drv_cancel_status)
+    public const CANCEL_PENDING  = 'pending';
+    public const CANCEL_APPROVED = 'approved';
+    public const CANCEL_REJECTED = 'rejected';
+
+    const CREATED_AT = 'rec_datecreated';
+    const UPDATED_AT = 'rec_dateupdated';
+
+    protected $fillable = [
+        'drv_spk_code', 'drv_tr_dn_finalcode',
+        'drv_spk_date', 'drv_dn_date', 'drv_date_start', 'drv_date_end',
+        'drv_driver_id', 'drv_rcm_drv_id', 'drv_helper_code',
+        'drv_vehicle_code', 'drv_typetruck', 'drv_subtypetruck',
+        'drv_tankerno', 'drv_segelisi', 'drv_segelkosong',
+        'drv_from_code', 'drv_dest_code', 'drv_route_vhcl_code',
+        'drv_km_start', 'drv_km_end',
+        'drv_bbm_qty', 'drv_bbm_value', 'drv_bbm_total',
+        'drv_uj_value', 'drv_uj_code', 'drv_uj_status',
+        'drv_total_distance', 'drv_dn_product_qty',
+        'drv_rcm_status', 'drv_rcm_synced_at', 'drv_win',
+        'drv_status', 'drv_note', 'drv_nomor_rekening',
+        'drv_cancel_by', 'drv_cancel_reason',
+        'drv_cancel_status', 'drv_cancel_approved_by', 'drv_cancel_reject_reason',
+        'drv_cancel_requested_at', 'drv_cancel_actioned_at',
+        'rec_areacode', 'rec_comcode',
+        'rec_usercreated', 'rec_userupdated', 'rec_status',
+    ];
+
+    /**
+     * Global scope: semua query Spk otomatis filter rec_status = 1 (soft-delete).
+     * Gunakan ->withoutGlobalScope('rec_status') untuk bypass (mis. admin view).
+     */
+    protected static function booted(): void
+    {
+        static::addGlobalScope('rec_status', function (Builder $builder) {
+            $builder->where('drv_tr_spk_h.rec_status', 1);
+        });
+    }
+
+    protected $casts = [
+        'drv_spk_date'       => 'datetime',
+        'drv_dn_date'        => 'datetime',
+        'drv_date_start'     => 'datetime',
+        'drv_date_end'       => 'datetime',
+        'drv_rcm_synced_at'  => 'datetime',
+        'drv_cancel_requested_at' => 'datetime',
+        'drv_cancel_actioned_at'  => 'datetime',
+        'drv_bbm_qty'        => 'decimal:2',
+        'drv_bbm_value'      => 'decimal:2',
+        'drv_bbm_total'      => 'decimal:2',
+        'drv_uj_value'       => 'decimal:2',
+        'drv_total_distance' => 'decimal:2',
+        'drv_dn_product_qty' => 'decimal:2',
+    ];
+
+    public function driver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'drv_driver_id');
+    }
+
+    public function fromLonglat(): BelongsTo
+    {
+        return $this->belongsTo(Longlat::class, 'drv_from_code', 'drv_code_longlat');
+    }
+
+    public function destLonglat(): BelongsTo
+    {
+        return $this->belongsTo(Longlat::class, 'drv_dest_code', 'drv_code_longlat');
+    }
+
+    public function route(): BelongsTo
+    {
+        return $this->belongsTo(Route::class, 'drv_route_vhcl_code', 'route_vhcl_code');
+    }
+
+    public function items(): HasMany
+    {
+        return $this->hasMany(SpkItem::class, 'drv_spk_id');
+    }
+
+    public function meta(): HasOne
+    {
+        return $this->hasOne(SpkMeta::class, 'drv_spk_code', 'drv_spk_code');
+    }
+
+    public function events(): HasMany
+    {
+        return $this->hasMany(SpkEvent::class, 'drv_spk_code', 'drv_spk_code');
+    }
+
+    public function proofs(): HasMany
+    {
+        return $this->hasMany(SpkProof::class, 'drv_spk_code', 'drv_spk_code');
+    }
+
+    public function bbmLogs(): HasMany
+    {
+        return $this->hasMany(SpkBbm::class, 'drv_spk_code', 'drv_spk_code');
+    }
+
+    /**
+     * Override titik rute yang pernah diajukan untuk SPK ini.
+     * Hanya yang status = 'approved' yang berlaku saat runtime.
+     */
+    public function routeOverrides(): HasMany
+    {
+        return $this->hasMany(SpkRouteOverride::class, 'drv_spk_id');
+    }
+
+    /**
+     * Titik rute efektif (point 1–6) dengan approved override disubstitusi.
+     *
+     * Ini adalah satu-satunya sumber kebenaran titik yang harus dipakai oleh:
+     *   - Driver API (SpkResource) → handheld tampilkan titik benar
+     *   - SpkEventService          → geofence validasi ke titik benar
+     *   - Web show view            → tampilan dispatcher/SPV
+     *
+     * Template ms_route TIDAK diubah — override bersifat per-SPK.
+     *
+     * @return array<int, Longlat>  key = posisi (1–6), value = Longlat efektif
+     */
+    public function effectiveRoutePoints(): array
+    {
+        if (! $this->route) {
+            return [];
+        }
+
+        $this->loadMissing([
+            'route.point1', 'route.point2', 'route.point3',
+            'route.point4', 'route.point5', 'route.point6',
+            'routeOverrides.newPoint',
+        ]);
+
+        $approvedOverrides = $this->routeOverrides
+            ->where('drv_override_status', SpkRouteOverride::STATUS_APPROVED)
+            ->keyBy('drv_point_pos');
+
+        $result = [];
+        foreach ([1, 2, 3, 4, 5, 6] as $i) {
+            $point = $this->route->{'point' . $i};
+            if (! $point) {
+                continue;
+            }
+            if (isset($approvedOverrides[$i]) && $approvedOverrides[$i]->newPoint) {
+                $point = $approvedOverrides[$i]->newPoint;
+            }
+            $result[$i] = $point;
+        }
+        return $result;
+    }
+
+    /**
+     * True jika titik SPBU muncul SETELAH titik DEPO dalam urutan route efektif.
+     * Mis. rute POOL→PABRIK→DEPO→SPBU→POOL: driver bongkar dulu, baru isi BBM.
+     * False jika SPBU sebelum DEPO, atau tidak ada SPBU sama sekali.
+     */
+    public function routeSpbuAfterDepo(): bool
+    {
+        $spbuPos = null;
+        $depoPos = null;
+        foreach ($this->effectiveRoutePoints() as $i => $p) {
+            if ($spbuPos === null && $p->isFuelStop()) {
+                $spbuPos = $i;
+            }
+            if ($depoPos === null && $p->drv_codedesc === Longlat::CODEDESC_DEPO) {
+                $depoPos = $i;
+            }
+        }
+        return $spbuPos !== null && $depoPos !== null && $spbuPos > $depoPos;
+    }
+}

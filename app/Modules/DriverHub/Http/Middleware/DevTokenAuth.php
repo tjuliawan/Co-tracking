@@ -24,7 +24,7 @@ class DevTokenAuth
 
         $user = User::query()
             ->where('auth_token', $token)
-            ->where('status', 'active')
+            ->where('rec_status', 1)
             ->first();
 
         if (! $user) {

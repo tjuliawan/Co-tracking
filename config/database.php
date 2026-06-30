@@ -114,6 +114,22 @@ return [
             'trust_server_certificate' => env('DB_TRUST_SERVER_CERTIFICATE', 'true'),
         ],
 
+        // Sumber data SPK (RCM HGS) — read-only.
+        // SPK di-import dari tr_kp_order_DN ke drv_tr_spk lokal.
+        'rcm' => [
+            'driver' => 'sqlsrv',
+            'host' => env('RCM_DB_HOST', 'rcm.hgs.co.id'),
+            'port' => env('RCM_DB_PORT', '57257'),
+            'database' => env('RCM_DB_DATABASE', 'RCM_HGS_DUMMY'),
+            'username' => env('RCM_DB_USERNAME', 'rifky_dev_hgs'),
+            'password' => env('RCM_DB_PASSWORD', ''),
+            'charset' => env('RCM_DB_CHARSET', 'utf8'),
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'encrypt' => env('RCM_DB_ENCRYPT', 'yes'),
+            'trust_server_certificate' => env('RCM_DB_TRUST_SERVER_CERTIFICATE', 'true'),
+        ],
+
     ],
 
     /*

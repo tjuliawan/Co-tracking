@@ -1,0 +1,98 @@
+Created At: 2026-06-23T08:37:29Z
+Completed At: 2026-06-23T08:37:30Z
+File Path: `file:///e:/riefky/CO-Tracking/drvrhub_cotracking/app/Modules/DriverHub/Http/Controllers/Web/DispatcherDashboardController.php`
+Total Lines: 35
+Total Bytes: 1392
+Showing lines 1 to 35
+The following code has been modified to include a line number before every line, in the format: <line_number>: <original_line>. Please note that any changes targeting the original code should remove the line number, colon, and leading space.
+1: <?php
+2: 
+3: namespace App\Modules\DriverHub\Http\Controllers\Web;
+4: 
+5: use App\Modules\DriverHub\Models\Branch;
+6: use App\Modules\DriverHub\Models\Truck;
+7: use App\Modules\DriverHub\Models\User;
+8: use App\Modules\DriverHub\Models\WorkOrder;
+9: use Illuminate\Http\Request;
+10: use Illuminate\Routing\Controller;
+11: 
+12: class DispatcherDashboardController extends Controller
+13: {
+14:     public function index(Request $request)
+15:     {
+16:         $stats = [
+17:             'issued'      => WorkOrder::where('status', WorkOrder::STATUS_ISSUED)->count(),
+18:             'accepted'    => WorkOrder::where('status', WorkOrder::STATUS_ACCEPTED)->count(),
+19:             'in_progress' => WorkOrder::where('status', WorkOrder::STATUS_IN_PROGRESS)->count(),
+20:             'closed'      => WorkOrder::where('status', WorkOrder::STATUS_CLOSED)->count(),
+21:             'drivers'     => User::where('role', 'driver')->where('status', 'active')->count(),
+22:             'pending'     => User::where('role', 'driver')->where('status', 'pending')->count(),
+23:             'trucks'      => Truck::where('is_active', true)->count(),
+24:             'branches'    => Branch::where('is_active', true)->count(),
+25:         ];
+26: 
+27:         $recent = WorkOrder::with(['pool', 'delivery', 'suggestedDriver'])
+28:             ->orderByDesc('issued_at')
+29:             ->limit(8)
+30:             ->get();
+31: 
+32:         return view('driver_hub::dispatcher.dashboard', compact('stats', 'recent'));
+33:     }
+34: }
+35: 
+The above content shows the entire, complete file contents of the requested file.
+
+
+
+Created At: 2026-06-23T08:37:53Z
+Tool is running as a background task with task id: d8e1a5f1-1f7f-4844-bf6c-10cc77e2d91d/task-971
+Task Description: grep -C 10 "DispatcherDashboardController.php" "C:\Users\HGSJKTWKITSE\.gemini\antigravity-ide\brain\d8e1a5f1-1f7f-4844-bf6c-10cc77e2d91d\.system_generated\logs\transcript.jsonl" | tail -n 20
+Task logs are available at: file:///C:/Users/HGSJKTWKITSE/.gemini/antigravity-ide/brain/d8e1a5f1-1f7f-4844-bf6c-10cc77e2d91d/.system_generated/tasks/task-971.log
+Created At: 2026-06-23T08:38:10Z
+Completed At: 2026-06-23T08:38:10Z
+Task: d8e1a5f1-1f7f-4844-bf6c-10cc77e2d91d/task-971
+Status: DONE
+Log: C:\Users\HGSJKTWKITSE\.gemini\antigravity-ide\brain\d8e1a5f1-1f7f-4844-bf6c-10cc77e2d91d\.system_generated\tasks\task-971.log
+Log output:
+grep : The term 'grep' is not recognized as the name of a cmdlet, function, script file, or operable program. Check 
+the spelling of the name, or if a path was included, verify that the path is correct and try again.
+At line:1 char:1
++ grep -C 10 "DispatcherDashboardController.php" "C:\Users\HGSJKTWKITSE ...
++ ~~~~
+    + CategoryInfo          : ObjectNotFound: (grep:String) [], CommandNotFoundException
+    + FullyQualifiedErrorId : CommandNotFoundException
+ 
+
+Last progress: 5s ago
+
+
+REMINDER: Do not call this tool again to poll or wait for updates. You will be automatically notified when the task completes or a message arrives. If you need a bounded wait, use the `schedule` tool -- it waits silently in the background and suppresses its notification if you are woken by another event.
+The following is a <SYSTEM_MESSAGE> not actually sent by the user. It is provided by the system as important information to pay attention to.
+
+<SYSTEM_MESSAGE>
+[Message] timestamp=2026-06-23T08:38:04Z sender=d8e1a5f1-1f7f-4844-bf6c-10cc77e2d91d/task-971 priority=MESSAGE_PRIORITY_HIGH content=Task id "d8e1a5f1-1f7f-4844-bf6c-10cc77e2d91d/task-971" finished with result:
+
+				The command failed with exit code: 1
+				Output:
+				grep : The term 'grep' is not recognized as the name of a cmdlet, function, script file, or operable program. Check 
+the spelling of the name, or if a path was included, verify that the path is correct and try again.
+At line:1 char:1
++ grep -C 10 "DispatcherDashboardController.php" "C:\Users\HGSJKTWKITSE ...
++ ~~~~
+    + CategoryInfo          : ObjectNotFound: (grep:String) [], CommandNotFoundException
+    + FullyQualifiedErrorId : CommandNotFoundException
+ 
+
+
+Log: file:///C:/Users/HGSJKTWKITSE/.gemini/antigravity-ide/brain/d8e1a5f1-1f7f-4844-bf6c-10cc77e2d91d/.system_generated/tasks/task-971.log
+</SYSTEM_MESSAGE>
+
+Created At: 2026-06-23T08:38:16Z
+Tool is running as a background task with task id: d8e1a5f1-1f7f-4844-bf6c-10cc77e2d91d/task-978
+Task Description: python -c "import json; lines = open(r'C:\Users\HGSJKTWKITSE\.gemini\antigravity-ide\brain\d8e1a5f1-1f7f-4844-bf6c-10cc77e2d91d\.system_generated\logs\transcript.jsonl', 'r', encoding='utf-8').readlines(); print('\n'.join([json.loads(l).get('content', '') for l in lines if 'DispatcherDashboardController.php' in l][-5:]))" > recovered.txt
+Task logs are available at: file:///C:/Users/HGSJKTWKITSE/.gemini/antigravity-ide/brain/d8e1a5f1-1f7f-4844-bf6c-10cc77e2d91d/.system_generated/tasks/task-978.log
+
+Created At: 2026-06-23T08:39:21Z
+Tool is running as a background task with task id: d8e1a5f1-1f7f-4844-bf6c-10cc77e2d91d/task-987
+Task Description: python -c "import json; lines = open(r'C:\Users\HGSJKTWKITSE\.gemini\antigravity-ide\brain\d8e1a5f1-1f7f-4844-bf6c-10cc77e2d91d\.system_generated\logs\transcript.jsonl', 'r', encoding='utf-8').readlines(); out = open('recovered.txt', 'w', encoding='utf-8'); out.write('\n'.join([json.loads(l).get('content', '') for l in lines if 'DispatcherDashboardController.php' in l][-10:])); out.close()"
+Task logs are available at: file:///C:/Users/HGSJKTWKITSE/.gemini/antigravity-ide/brain/d8e1a5f1-1f7f-4844-bf6c-10cc77e2d91d/.system_generated/tasks/task-987.log

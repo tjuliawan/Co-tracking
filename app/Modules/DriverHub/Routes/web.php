@@ -1,7 +1,13 @@
 <?php
 
+use App\Modules\DriverHub\Http\Controllers\Web\AuthController;
+use App\Modules\DriverHub\Http\Controllers\Web\AuditLogController;
 use App\Modules\DriverHub\Http\Controllers\Web\DispatcherDashboardController;
 use App\Modules\DriverHub\Http\Controllers\Web\DispatcherTripController;
+use App\Modules\DriverHub\Http\Controllers\Web\DriverManagementController;
+use App\Modules\DriverHub\Http\Controllers\Web\HelpController;
+use App\Modules\DriverHub\Http\Controllers\Web\MasterLonglatController;
+use App\Modules\DriverHub\Http\Controllers\Web\MasterRouteController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('driver-hub')
@@ -9,19 +15,168 @@ Route::prefix('driver-hub')
     ->middleware('web')
     ->group(function () {
 
-        // Landing — dashboard ringkas
-        Route::get('/', [DispatcherDashboardController::class, 'index'])
-            ->name('dashboard');
+        // ===== Public (login/register/logout) =====
+        Route::get('login',     [AuthController::class, 'showLogin'])->name('login');
+        Route::post('login',    [AuthController::class, 'login'])->name('login.attempt');
+        Route::get('register',  [AuthController::class, 'showRegister'])->name('register');
+        Route::post('register', [AuthController::class, 'register'])->name('register.attempt');
+        Route::post('logout',   [AuthController::class, 'logout'])->name('logout');
 
-        // Daftar SPK (semua / filter status)
-        Route::get('trips', [DispatcherTripController::class, 'index'])
-            ->name('trips.index');
+        // ===== Public — Panduan Penggunaan =====
+        // Sengaja di luar middleware drvhub.web supaya bisa diakses driver
+        // dan calon dispatcher tanpa harus login dulu. URL /driver-hub/panduan
+        // adalah alias ramah pengguna untuk /driver-hub/help.
+        Route::get('panduan',           [HelpController::class, 'index'])->name('help.index');
+        Route::get('panduan/download',  [HelpController::class, 'download'])->name('help.download');
+        Route::get('panduan/pdf',       [HelpController::class, 'printable'])->name('help.printable');
+        Route::get('help',              fn () => redirect()->route('driver-hub.web.help.index'));
+        Route::get('help/download',     fn () => redirect()->route('driver-hub.web.help.download'));
 
-        // Single Trip — Dispatcher
-        Route::get('trips/single/create', [DispatcherTripController::class, 'createSingle'])
-            ->name('trips.single.create');
-        Route::post('trips/single', [DispatcherTripController::class, 'storeSingle'])
-            ->name('trips.single.store');
-        Route::get('trips/{workOrder}', [DispatcherTripController::class, 'show'])
-            ->name('trips.show');
-    });
+        // ===== Protected (dispatcher / admin / super_admin) =====
+        Route::middleware('drvhub.web')->group(function () {
+
+            // Landing — dashboard ringkas
+            Route::get('/', [DispatcherDashboardController::class, 'index'])
+                ->name('dashboard');
+
+            // Tracking durasi SPK per fase (tabel di dashboard).
+            Route::get('dashboard/tracking', [DispatcherDashboardController::class, 'tracking'])
+                ->name('dashboard.tracking');
+
+            // Daftar SPK Selesai (closed) + ringkasan durasi per fase.
+            Route::get('dashboard/completed', [DispatcherDashboardController::class, 'completed'])
+                ->name('dashboard.completed');
+
+            // JSON endpoint untuk panel tracking di dashboard (AJAX filter).
+            Route::get('dashboard/tracking-data', [DispatcherDashboardController::class, 'trackingData'])
+                ->name('dashboard.tracking.data');
+
+            // Export tracking SPK ke Excel/CSV (dengan durasi per fase + fase terlama).
+            Route::get('dashboard/export', [DispatcherDashboardController::class, 'export'])
+                ->name('dashboard.export');
+
+            // JSON endpoint untuk polling jumlah antrean BBM yang pending
+            Route::get('dashboard/bbm-pending-count', [DispatcherDashboardController::class, 'pendingBbmCount'])
+                ->name('dashboard.bbm.pending-count');
+
+            // Daftar SPK (semua / filter status)
+            Route::get('trips', [DispatcherTripController::class, 'index'])
+                ->name('trips.index');
+
+            // RCM import — browse & import 1 SPK dari tr_kp_order_DN.
+            Route::get('trips/rcm', [DispatcherTripController::class, 'browseRcm'])
+                ->name('trips.rcm.browse');
+            Route::get('trips/rcm/{kporderdnSpk}/import', [DispatcherTripController::class, 'importFromRcmForm'])
+                ->where('kporderdnSpk', '[A-Za-z0-9\-]+')
+                ->name('trips.rcm.import.form');
+            Route::post('trips/rcm/import', [DispatcherTripController::class, 'importFromRcm'])
+                ->name('trips.rcm.import.store');
+
+            // Refresh snapshot RCM untuk 1 SPK yang sudah di-import.
+            Route::post('trips/{spk}/rcm-refresh', [DispatcherTripController::class, 'refreshFromRcm'])
+                ->whereNumber('spk')
+                ->name('trips.rcm.refresh');
+
+            // Provision / link akun drv_users ke RCM.ms_driver.
+            Route::post('drivers/provision-from-rcm', [DispatcherTripController::class, 'provisionDriverFromRcm'])
+                ->name('drivers.rcm.provision');
+            Route::post('drivers/link-to-rcm', [DispatcherTripController::class, 'linkDriverToRcm'])
+                ->name('drivers.rcm.link');
+
+            // QR SVG endpoint untuk dicetak/discan oleh driver di handheld.
+            Route::get('trips/{code}/qr.svg', [DispatcherTripController::class, 'qr'])
+                ->where('code', '[A-Za-z0-9\-]+')
+                ->name('trips.qr');
+
+            Route::get('trips/{spk}', [DispatcherTripController::class, 'show'])
+                ->whereNumber('spk')
+                ->name('trips.show');
+                
+            // JSON endpoint untuk auto-refresh live map di halaman detail SPK
+            Route::get('trips/{spk}/tracking-data', [DispatcherTripController::class, 'trackingDataJson'])
+                ->whereNumber('spk')
+                ->name('trips.tracking.data');
+                
+            Route::post('trips/{spk}/reassign', [DispatcherTripController::class, 'reassign'])
+                ->whereNumber('spk')
+                ->name('trips.reassign');
+                
+            Route::get('trips/{spk}/print', [DispatcherTripController::class, 'print'])
+                ->whereNumber('spk')
+                ->name('trips.print');
+
+            // Dispatcher approve/reject BBM submission dari driver.
+            Route::post('trips/{spk}/bbm/{bbm}/decide', [DispatcherTripController::class, 'approveBbm'])
+                ->whereNumber('spk')
+                ->whereNumber('bbm')
+                ->name('trips.bbm.decide');
+
+            // ===== Override titik rute SPK (request oleh dispatcher, approval oleh SPV) =====
+            Route::post('trips/{spk}/route-override', [DispatcherTripController::class, 'routeOverrideRequest'])
+                ->whereNumber('spk')
+                ->name('trips.route-override.request');
+            Route::post('trips/{spk}/route-override/{override}/approve', [DispatcherTripController::class, 'routeOverrideApprove'])
+                ->whereNumber('spk')->whereNumber('override')
+                ->name('trips.route-override.approve');
+            Route::post('trips/{spk}/route-override/{override}/reject', [DispatcherTripController::class, 'routeOverrideReject'])
+                ->whereNumber('spk')->whereNumber('override')
+                ->name('trips.route-override.reject');
+
+            // ===== Pembatalan SPK (request oleh dispatcher, approval oleh SPV) =====
+            Route::post('trips/{spk}/cancel-request', [DispatcherTripController::class, 'cancelRequest'])
+                ->whereNumber('spk')
+                ->name('trips.cancel.request');
+            Route::post('trips/{spk}/cancel-approve', [DispatcherTripController::class, 'cancelApprove'])
+                ->whereNumber('spk')
+                ->name('trips.cancel.approve');
+            Route::post('trips/{spk}/cancel-reject', [DispatcherTripController::class, 'cancelReject'])
+                ->whereNumber('spk')
+                ->name('trips.cancel.reject');
+
+            // ===== Master data (dispatcher-managed) =====
+            // Master titik (POOL / PABRIK / DEPO) — drv_tr_longlat.
+            Route::get('master/longlat',                 [MasterLonglatController::class, 'index'])->name('master.longlat.index');
+            Route::get('master/longlat/template',        [MasterLonglatController::class, 'template'])->name('master.longlat.template');
+            Route::get('master/longlat/export',          [MasterLonglatController::class, 'export'])->name('master.longlat.export');
+            Route::get('master/longlat/import',          [MasterLonglatController::class, 'importForm'])->name('master.longlat.import.form');
+            Route::post('master/longlat/import',         [MasterLonglatController::class, 'import'])->name('master.longlat.import');
+            Route::get('master/longlat/create',          [MasterLonglatController::class, 'create'])->name('master.longlat.create');
+            Route::post('master/longlat',                [MasterLonglatController::class, 'store'])->name('master.longlat.store');
+            Route::get('master/longlat/{id}/edit',       [MasterLonglatController::class, 'edit'])->whereNumber('id')->name('master.longlat.edit');
+            Route::put('master/longlat/{id}',            [MasterLonglatController::class, 'update'])->whereNumber('id')->name('master.longlat.update');
+            Route::delete('master/longlat/{id}',         [MasterLonglatController::class, 'destroy'])->whereNumber('id')->name('master.longlat.destroy');
+
+            // Master rute (sequence titik) — drv_ms_route.
+            Route::get('master/route',                   [MasterRouteController::class, 'index'])->name('master.route.index');
+            Route::get('master/route/template',          [MasterRouteController::class, 'template'])->name('master.route.template');
+            Route::get('master/route/export',            [MasterRouteController::class, 'export'])->name('master.route.export');
+            Route::get('master/route/import',            [MasterRouteController::class, 'importForm'])->name('master.route.import.form');
+            Route::post('master/route/import',           [MasterRouteController::class, 'import'])->name('master.route.import');
+            Route::get('master/route/create',            [MasterRouteController::class, 'create'])->name('master.route.create');
+            Route::post('master/route',                  [MasterRouteController::class, 'store'])->name('master.route.store');
+            Route::get('master/route/{id}/edit',         [MasterRouteController::class, 'edit'])->whereNumber('id')->name('master.route.edit');
+            Route::put('master/route/{id}',              [MasterRouteController::class, 'update'])->whereNumber('id')->name('master.route.update');
+            Route::delete('master/route/{id}',           [MasterRouteController::class, 'destroy'])->whereNumber('id')->name('master.route.destroy');
+
+            // ===== Manajemen Driver (bantu driver lupa username / password) =====
+            Route::get('drivers',                         [DriverManagementController::class, 'index'])->name('drivers.index');
+            Route::get('drivers/{id}',                    [DriverManagementController::class, 'show'])->whereNumber('id')->name('drivers.show');
+            Route::put('drivers/{id}',                    [DriverManagementController::class, 'update'])->whereNumber('id')->name('drivers.update');
+            Route::post('drivers/{id}/reset-password',    [DriverManagementController::class, 'resetPassword'])->whereNumber('id')->name('drivers.reset-password');
+            Route::post('drivers/{id}/toggle-status',     [DriverManagementController::class, 'toggleStatus'])->whereNumber('id')->name('drivers.toggle-status');
+
+            // ===== Manajemen Pengguna (SPV & Admin) =====
+            Route::get('users',                           [\App\Modules\DriverHub\Http\Controllers\Web\UserManagementController::class, 'index'])->name('users.index');
+            Route::post('users/{id}/toggle-status',       [\App\Modules\DriverHub\Http\Controllers\Web\UserManagementController::class, 'toggleStatus'])->whereNumber('id')->name('users.toggle-status');
+            Route::post('users/{id}/change-role',         [\App\Modules\DriverHub\Http\Controllers\Web\UserManagementController::class, 'changeRole'])->whereNumber('id')->name('users.change-role');
+            Route::post('users/{id}/reset-password',      [\App\Modules\DriverHub\Http\Controllers\Web\UserManagementController::class, 'resetPassword'])->whereNumber('id')->name('users.reset-password');
+            Route::delete('users/{id}',                   [\App\Modules\DriverHub\Http\Controllers\Web\UserManagementController::class, 'destroy'])->whereNumber('id')->name('users.destroy');
+
+            // ===== Profil & Keamanan =====
+            Route::get('profile/password',                [\App\Modules\DriverHub\Http\Controllers\Web\ProfileController::class, 'editPassword'])->name('profile.password.edit');
+            Route::put('profile/password',                [\App\Modules\DriverHub\Http\Controllers\Web\ProfileController::class, 'updatePassword'])->name('profile.password.update');
+
+            // ===== Audit Logs (Read-only) =====
+            Route::get('audit-logs',                      [AuditLogController::class, 'index'])->name('audit-logs.index');
+        });
+});

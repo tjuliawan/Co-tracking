@@ -43,6 +43,14 @@ return [
             'provider' => 'users',
         ],
 
+        // Driver_Hub — guard web session khusus untuk panel dispatcher.
+        // Hanya role dispatcher/admin/super_admin yang boleh login (lihat
+        // EnsureWebUser middleware).
+        'drvhub_web' => [
+            'driver' => 'session',
+            'provider' => 'drvhub_users',
+        ],
+
         // Driver_Hub — guard terpisah pakai Sanctum.
         // Membutuhkan package laravel/sanctum (composer require laravel/sanctum
         // && php artisan install:api). Selama belum di-install, route yang

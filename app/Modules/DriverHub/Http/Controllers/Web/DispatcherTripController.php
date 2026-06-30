@@ -2,120 +2,885 @@
 
 namespace App\Modules\DriverHub\Http\Controllers\Web;
 
-use App\Modules\DriverHub\Http\Requests\StoreSingleTripRequest;
-use App\Modules\DriverHub\Models\Branch;
-use App\Modules\DriverHub\Models\Customer;
-use App\Modules\DriverHub\Models\Pool;
-use App\Modules\DriverHub\Models\Truck;
+use App\Modules\DriverHub\Models\AuditLog;
+use App\Modules\DriverHub\Models\Longlat;
+use App\Modules\DriverHub\Models\Route as DrvRoute;
+use App\Modules\DriverHub\Models\Spk;
+use App\Modules\DriverHub\Models\SpkBbm;
+use App\Modules\DriverHub\Models\SpkRouteOverride;
+use App\Modules\DriverHub\Models\SpkEvent;
 use App\Modules\DriverHub\Models\User;
-use App\Modules\DriverHub\Models\WorkOrder;
-use App\Modules\DriverHub\Services\CreateSingleTripService;
+use App\Modules\DriverHub\Services\DriverProvisioningService;
+use App\Modules\DriverHub\Services\ImportSpkFromRcmService;
+use App\Modules\DriverHub\Services\RcmSpkBrowserService;
+use BaconQrCode\Renderer\ImageRenderer;
+use BaconQrCode\Renderer\Image\SvgImageBackEnd;
+use BaconQrCode\Renderer\RendererStyle\RendererStyle;
+use BaconQrCode\Writer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Routing\Controller;
-use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 /**
- * Panel Web (Dispatcher) — pembuatan Single Trip.
+ * Panel Web (Dispatcher) — pembuatan SPK ke table modern drv_tr_spk.
  *
- * NOTE: dev-only — untuk demo/uji integrasi. Belum ada auth web. Issuer SPK
- * di-set otomatis ke admin pertama yang aktif (atau bisa dipilih di form).
+ * Cutover: tidak lagi menulis drvhub_work_orders / drvhub_deliveries.
  */
 class DispatcherTripController extends Controller
 {
     public function __construct(
-        private readonly CreateSingleTripService $createSingleTrip,
+        private readonly RcmSpkBrowserService $rcmBrowser,
+        private readonly ImportSpkFromRcmService $importFromRcmSvc,
+        private readonly DriverProvisioningService $driverProvisioning,
     ) {
     }
 
-    /**
-     * GET /driver-hub/trips — daftar SPK + filter status & branch.
-     */
     public function index(Request $request)
     {
-        $status   = $request->query('status');   // issued|accepted|in_progress|closed|...
-        $branchId = $request->query('branch_id');
+        $status   = (string) $request->query('status', '');
+        $areaCode = (string) $request->query('area_code', '');
         $q        = trim((string) $request->query('q', ''));
 
-        $query = WorkOrder::with(['pool.branch', 'delivery', 'suggestedDriver', 'suggestedTruck'])
-            ->orderByDesc('issued_at');
+        $query = Spk::query()
+            ->with(['driver', 'fromLonglat', 'destLonglat'])
+            ->orderByDesc('drv_spk_date');
 
-        if ($status) {
-            $query->where('status', $status);
+        if ($status !== '') {
+            $query->where('drv_status', $status);
         }
-        if ($branchId) {
-            $query->whereHas('pool', fn ($p) => $p->where('branch_id', $branchId));
+        if ($areaCode !== '') {
+            $query->where('rec_areacode', $areaCode);
         }
         if ($q !== '') {
             $query->where(function ($qq) use ($q) {
-                $qq->where('code', 'like', "%{$q}%")
-                   ->orWhere('manual_code', 'like', "%{$q}%");
+                $qq->where('drv_spk_code', 'like', "%{$q}%")
+                   ->orWhere('drv_tr_dn_finalcode', 'like', "%{$q}%");
             });
         }
 
-        $workOrders = $query->paginate(15)->withQueryString();
-        $branches   = Branch::where('is_active', true)->orderBy('name')->get();
-
+        $spks     = $query->paginate(20)->withQueryString();
         $statuses = [
-            'issued', 'accepted', 'in_progress', 'closed', 'expired', 'cancelled', 'released',
+            Spk::STATUS_ISSUED, Spk::STATUS_ACCEPTED, Spk::STATUS_IN_PROGRESS,
+            Spk::STATUS_CLOSED, Spk::STATUS_EXPIRED, Spk::STATUS_CANCELLED,
         ];
+        $areas    = Spk::query()->select('rec_areacode', 'rec_comcode')->distinct()->orderBy('rec_areacode')->get();
 
-        return view('driver_hub::dispatcher.trips.index', compact(
-            'workOrders', 'branches', 'statuses', 'status', 'branchId', 'q'
-        ));
+        return view('driver_hub::dispatcher.trips.index', [
+            'spks'     => $spks,
+            'statuses' => $statuses,
+            'status'   => $status,
+            'areaCode' => $areaCode,
+            'areas'    => $areas,
+            'q'        => $q,
+        ]);
     }
 
-    public function createSingle(Request $request)
-    {
-        $branches  = Branch::orderBy('name')->get();
-        $pools     = Pool::orderBy('name')->get();
-        $drivers   = User::where('role', 'driver')->where('status', 'active')->orderBy('full_name')->get();
-        $trucks    = Truck::where('is_active', true)->orderBy('plate_number')->get();
-        $customers = Customer::orderBy('name')->get();
-        $admins    = User::whereIn('role', ['admin', 'super_admin'])->where('status', 'active')->orderBy('full_name')->get();
+    // =====================================================================
+    // RCM Import flow
+    // =====================================================================
 
-        return view('driver_hub::dispatcher.trips.single.create', compact(
-            'branches', 'pools', 'drivers', 'trucks', 'customers', 'admins'
-        ));
+    /**
+     * Halaman browse SPK dari RCM (tr_kp_order_DN).
+     */
+    public function browseRcm(Request $request)
+    {
+        $filters = [
+            'q'        => trim((string) $request->query('q', '')),
+            'areacode' => trim((string) $request->query('area_code', '')),
+            'driver'   => trim((string) $request->query('driver', '')),
+            'date'     => trim((string) $request->query('date', '')),
+            'window'   => $request->query('window', ''),
+        ];
+        $page = $this->rcmBrowser->list($filters, 25);
+
+        // SPK yang sudah ter-import → flag di tampilan.
+        $codes = collect($page->items())->pluck('kporderdn_spk')->all();
+        $imported = Spk::query()->whereIn('drv_spk_code', $codes)->pluck('drv_spk_code')->all();
+
+        // Resolve nama driver untuk seluruh row halaman ini, agar kolom
+        // "Driver" menampilkan nama (Drv_FistName) bukan kode aneh.
+        $driverIds = collect($page->items())
+            ->pluck('kporderdn_Driver_code')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+        $driverNames = $this->rcmBrowser->lookupDriverNames($driverIds);
+
+        return view('driver_hub::dispatcher.trips.rcm.browse', [
+            'page'        => $page,
+            'filters'     => $filters,
+            'imported'    => array_flip($imported),
+            'driverNames' => $driverNames,
+        ]);
     }
 
-    public function storeSingle(StoreSingleTripRequest $request): RedirectResponse
+    /**
+     * Form preview + isi field tambahan untuk import 1 SPK dari RCM.
+     */
+    public function importFromRcmForm(Request $request, string $kporderdnSpk)
     {
-        $issuerId = (int) $request->input('issued_by_id');
-        if ($issuerId <= 0) {
-            $issuerId = (int) (User::whereIn('role', ['admin', 'super_admin'])
-                ->where('status', 'active')->value('id') ?? 0);
-        }
-        if ($issuerId <= 0) {
-            throw ValidationException::withMessages([
-                'issued_by_id' => 'Tidak ada user admin aktif di drvhub_users. Jalankan seeder dulu.',
-            ]);
+        $rcmRow = $this->rcmBrowser->find($kporderdnSpk);
+        abort_if(! $rcmRow, 404, 'SPK tidak ditemukan di RCM.');
+
+        $already = Spk::query()->where('drv_spk_code', $kporderdnSpk)->first();
+
+        $destinations = Longlat::query()
+            ->orderBy('drv_codedesc')
+            ->orderBy('drv_code_longlat')
+            ->get();
+
+        $pools     = $destinations->where('drv_codedesc', 'POOL')->values();
+        $factories = $destinations->where('drv_codedesc', 'PABRIK')->values();
+        $depots    = $destinations->where('drv_codedesc', 'DEPO')->values();
+
+        $route = DrvRoute::query()
+            ->with(['point1', 'point2', 'point3', 'point4', 'point5', 'point6'])
+            ->where('route_vhcl_code', $rcmRow->kporderdn_route_vhcl_code ?? '')
+            ->first();
+
+        // Bangun list titik rute terurut (skip null) + auto-deteksi titik
+        // berdasarkan tipe drv_codedesc. Dipakai view untuk:
+        //   1) menggambar visual POOL → PABRIK → SPBU → DEPO → POOL
+        //   2) mengisi default value untuk select Pool / From / Dest
+        // Catatan: pakai tipe (drv_codedesc), bukan index posisi, supaya
+        // urutan rute tetap fleksibel (mis. SPBU bisa di tengah/akhir).
+        $routePoints = [];
+        $autoPool = null;
+        $autoFrom = null;
+        $autoDest = null;
+        if ($route) {
+            foreach ([1, 2, 3, 4, 5, 6] as $i) {
+                $p = $route->{'point' . $i};
+                if (! $p) continue;
+                $routePoints[] = $p;
+                if ($autoPool === null && $p->drv_codedesc === 'POOL')   $autoPool = $p->drv_code_longlat;
+                if ($autoFrom === null && $p->drv_codedesc === 'PABRIK') $autoFrom = $p->drv_code_longlat;
+                if ($autoDest === null && $p->drv_codedesc === 'DEPO')   $autoDest = $p->drv_code_longlat;
+            }
         }
 
-        $payload = $request->validated();
-        $payload['issued_by_id'] = $issuerId;
+        $rcmDriverName = trim((string) ($rcmRow->kporderdn_Driver_code ?? ''));
+        $autoDriver = $rcmDriverName !== ''
+            ? User::query()->where('rcm_drv_id', $rcmDriverName)->where('usr_rolecode', 'driver')->first()
+            : null;
 
-        // Form HTML mengirim items sebagai array bersarang; bersihkan baris kosong.
-        if (! empty($payload['items']) && is_array($payload['items'])) {
-            $payload['items'] = array_values(array_filter(
-                $payload['items'],
-                fn ($row) => ! empty($row['item_name'])
-            ));
+        // Lookup nama driver dari RCM.ms_driver untuk Driver Plan & Aktual,
+        // supaya UI tampil sebagai nama, bukan kode aneh seperti `01-02-0200`.
+        $rcmDriverNameMap = $this->rcmBrowser->lookupDriverNames([
+            $rcmRow->kporderdn_Driver_code ?? null,
+            $rcmRow->kporderdn_Drivercodereal ?? null,
+        ]);
+
+        $drivers = User::query()
+            ->where('usr_rolecode', 'driver')
+            ->where('rec_status', 1)
+            ->orderBy('usr_loginname')
+            ->get();
+
+        return view('driver_hub::dispatcher.trips.rcm.import', [
+            'rcm'              => $rcmRow,
+            'already'          => $already,
+            'route'            => $route,
+            'routePoints'      => $routePoints,
+            'autoPool'         => $autoPool,
+            'autoFrom'         => $autoFrom,
+            'autoDest'         => $autoDest,
+            'autoDriver'       => $autoDriver,
+            'drivers'          => $drivers,
+            'pools'            => $pools,
+            'factories'        => $factories,
+            'depots'           => $depots,
+            'rcmDriverNameMap' => $rcmDriverNameMap,
+        ]);
+    }
+
+    public function importFromRcm(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'kporderdn_spk'          => ['required', 'string', 'max:50'],
+            'pool_dest_code'         => ['required', 'string', 'max:20'],
+            'from_dest_code'         => ['nullable', 'string', 'max:20'],
+            'dest_code'              => ['nullable', 'string', 'max:20'],
+            'driver_id'              => ['nullable', 'integer'],
+            'allow_reassign'         => ['nullable', 'boolean'],
+            'expires_at'             => ['nullable', 'date'],
+            'note'                   => ['nullable', 'string', 'max:500'],
+            'items'                  => ['nullable', 'array'],
+            'items.*.product_code'   => ['nullable', 'string', 'max:50'],
+            'items.*.product_desc'   => ['nullable', 'string', 'max:200'],
+            'items.*.qty_plan'       => ['nullable', 'numeric'],
+            'items.*.dntype_code'    => ['nullable', 'string', 'max:50'],
+            'items.*.note'           => ['nullable', 'string', 'max:200'],
+        ]);
+
+        $data['allow_reassign']  = (bool) ($data['allow_reassign'] ?? false);
+        $data['issuer_loginname'] = 'dispatcher_web';
+        if (! empty($data['items'])) {
+            $data['items'] = array_values(array_filter($data['items'], fn ($r) => ! empty($r['product_code'])));
         }
 
-        $workOrder = $this->createSingleTrip->execute($payload);
+        $spk = $this->importFromRcmSvc->execute($data);
+
+        AuditLog::log('import_spk', $spk, null, ['kporderdn_spk' => $data['kporderdn_spk']]);
 
         return redirect()
-            ->route('driver-hub.web.trips.show', $workOrder->id)
-            ->with('success', 'SPK ' . $workOrder->code . ' berhasil dibuat.');
+            ->route('driver-hub.web.trips.show', $spk->id)
+            ->with('success', 'SPK ' . $spk->drv_spk_code . ' berhasil di-import dari RCM.');
     }
 
-    public function show(int $workOrder)
+    public function refreshFromRcm(int $spk): RedirectResponse
     {
-        $wo = WorkOrder::with([
-            'pool', 'delivery.items', 'suggestedDriver', 'suggestedTruck', 'issuer',
-        ])->findOrFail($workOrder);
+        $row = Spk::query()->findOrFail($spk);
+        $fresh = $this->importFromRcmSvc->refresh($row->drv_spk_code, 'dispatcher_web');
 
-        return view('driver_hub::dispatcher.trips.single.show', ['wo' => $wo]);
+        $msg = 'Snapshot RCM SPK ' . $fresh->drv_spk_code . ' ter-update '
+             . $fresh->drv_rcm_synced_at?->format('d M Y H:i') . '.';
+        if ($fresh->drv_tr_dn_finalcode) {
+            $msg .= ' DN: ' . $fresh->drv_tr_dn_finalcode;
+        }
+
+        return redirect()
+            ->route('driver-hub.web.trips.show', $fresh->id)
+            ->with('success', $msg);
+    }
+
+    /**
+     * Provision akun drvhub_users baru dari RCM.ms_driver.
+     * Dipanggil dari halaman import ketika autoDriver = null.
+     */
+    public function provisionDriverFromRcm(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'rcm_drv_id'    => ['required', 'string', 'max:80'],
+            'kporderdn_spk' => ['nullable', 'string', 'max:50'],
+        ]);
+
+        $result = $this->driverProvisioning->provisionFromRcm(
+            $data['rcm_drv_id'],
+            'dispatcher_web',
+        );
+
+        $user = $result['user'];
+        $tempPwd = $result['temp_password'];
+
+        $msg = 'Akun driver "' . $user->usr_loginname . '" berhasil dibuat. '
+             . 'Password sementara: ' . $tempPwd
+             . ' — mohon disampaikan ke driver dan minta untuk segera diganti saat login pertama.';
+
+        // Kembali ke import form kalau dipanggil dari sana, supaya
+        // dispatcher bisa langsung lanjut.
+        if (! empty($data['kporderdn_spk'])) {
+            return redirect()
+                ->route('driver-hub.web.trips.rcm.import.form', $data['kporderdn_spk'])
+                ->with('success', $msg)
+                ->with('provisioned_user_id', $user->id);
+        }
+
+        return back()->with('success', $msg);
+    }
+
+    /**
+     * Sambungkan user lokal yang sudah ada ke Drv_Id RCM.
+     */
+    public function linkDriverToRcm(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'user_id'       => ['required', 'integer'],
+            'rcm_drv_id'    => ['required', 'string', 'max:80'],
+            'kporderdn_spk' => ['nullable', 'string', 'max:50'],
+        ]);
+
+        $user = $this->driverProvisioning->linkExistingUser($data['user_id'], $data['rcm_drv_id']);
+
+        $msg = 'Akun "' . $user->usr_loginname . '" berhasil dihubungkan ke driver RCM.';
+
+        if (! empty($data['kporderdn_spk'])) {
+            return redirect()
+                ->route('driver-hub.web.trips.rcm.import.form', $data['kporderdn_spk'])
+                ->with('success', $msg);
+        }
+
+        return back()->with('success', $msg);
+    }
+
+    public function show(int $spk)
+    {
+        $row = Spk::query()
+            ->with([
+                'driver', 'fromLonglat', 'destLonglat', 'items',
+                'meta.pool',
+                'route.point1', 'route.point2', 'route.point3',
+                'route.point4', 'route.point5', 'route.point6',
+                'events'   => fn ($q) => $q->orderBy('rec_datecreated'),
+                'bbmLogs'  => fn ($q) => $q->orderBy('rec_datecreated'),
+                'bbmLogs.spbu',
+                'routeOverrides' => fn ($q) => $q->orderByDesc('drv_requested_at'),
+                'routeOverrides.newPoint',
+                'routeOverrides.origPoint',
+            ])
+            ->findOrFail($spk);
+
+        $drivers = User::query()
+            ->where('usr_rolecode', 'driver')
+            ->where('rec_status', 1)
+            ->orderBy('usr_loginname')
+            ->get();
+
+        // Semua titik longlat aktif untuk dropdown pilih titik baru
+        $longlats = Longlat::query()
+            ->where('rec_status', 1)
+            ->orderBy('drv_codedesc')
+            ->orderBy('drv_name')
+            ->get(['drv_code_longlat', 'drv_name', 'drv_codedesc']);
+
+        // Ambil data tracking jika ada
+        $trackingPoints = \App\Modules\DriverHub\Models\SpkTracking::query()
+            ->where('spk_id', $spk)
+            ->orderBy('recorded_at')
+            ->get();
+
+        return view('driver_hub::dispatcher.trips.single.show', [
+            'spk'            => $row,
+            'drivers'        => $drivers,
+            'longlats'       => $longlats,
+            'trackingPoints' => $trackingPoints,
+        ]);
+    }
+
+    /**
+     * Endpoint JSON untuk auto-refresh live map tracking
+     */
+    public function trackingDataJson(int $spk)
+    {
+        $trackingPoints = \App\Modules\DriverHub\Models\SpkTracking::query()
+            ->where('spk_id', $spk)
+            ->orderBy('recorded_at')
+            ->get();
+            
+        return response()->json($trackingPoints);
+    }
+
+    public function print(int $spk)
+    {
+        $row = Spk::query()
+            ->with([
+                'driver', 'fromLonglat', 'destLonglat', 'items',
+                'meta.pool',
+                'route.point1', 'route.point2', 'route.point3',
+                'route.point4', 'route.point5', 'route.point6',
+                'events' => fn ($q) => $q->orderBy('rec_datecreated'),
+                'bbmLogs' => fn ($q) => $q->orderBy('rec_datecreated'),
+                'bbmLogs.spbu',
+            ])
+            ->findOrFail($spk);
+
+        return view('driver_hub::dispatcher.trips.single.print', ['spk' => $row]);
+    }
+
+    /**
+     * Dispatcher approve / reject 1 record drv_tr_spk_bbm.
+     * Berjalan dengan policy ringan: hanya dispatcher / admin / super_admin
+     * (sudah diproteksi middleware 'drvhub.web' di group route).
+     */
+    public function approveBbm(Request $request, int $spk, int $bbmId): RedirectResponse
+    {
+        $data = $request->validate([
+            'action' => ['required', 'string', 'in:approve,reject'],
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $spkRow = Spk::query()->findOrFail($spk);
+        /** @var SpkBbm $bbm */
+        $bbm = SpkBbm::query()
+            ->where('id', $bbmId)
+            ->where('drv_spk_code', $spkRow->drv_spk_code)
+            ->firstOrFail();
+
+        if ($bbm->drv_approval_status !== SpkBbm::APPROVAL_PENDING) {
+            return back()->with('error', 'BBM ini sudah pernah diputuskan (status: ' . $bbm->drv_approval_status . ').');
+        }
+
+        $actor = (string) (Auth::guard('drvhub_web')->user()?->usr_loginname ?? 'system');
+
+        if ($data['action'] === 'approve') {
+            $bbm->update([
+                'drv_approval_status'  => SpkBbm::APPROVAL_APPROVED,
+                'drv_approved_by'      => $actor,
+                'drv_approved_at'      => now(),
+                'drv_rejection_reason' => null,
+                'rec_userupdated'      => $actor,
+            ]);
+            $msg = 'BBM #' . $bbm->id . ' di-approve.';
+        } else {
+            if (empty($data['reason'])) {
+                return back()->withErrors(['reason' => 'Alasan penolakan wajib diisi.']);
+            }
+            $bbm->update([
+                'drv_approval_status'  => SpkBbm::APPROVAL_REJECTED,
+                'drv_approved_by'      => $actor,
+                'drv_approved_at'      => now(),
+                'drv_rejection_reason' => $data['reason'],
+                'rec_userupdated'      => $actor,
+            ]);
+            $msg = 'BBM #' . $bbm->id . ' ditolak.';
+        }
+
+        AuditLog::log('approve_bbm', $spkRow, null, [
+            'bbm_id' => $bbm->id, 
+            'action' => $data['action'], 
+            'reason' => $data['reason'] ?? null
+        ]);
+
+        return redirect()
+            ->route('driver-hub.web.trips.show', $spk)
+            ->with('success', $msg);
+    }
+
+    /**
+     * QR code SVG. Berisi `qr_token` (ULID) dari drv_tr_spk_meta, BUKAN
+     * drv_spk_code. Driver scan QR ini di handheld untuk fire scan-open.
+     */
+    public function qr(string $code): Response
+    {
+        $spk = Spk::query()
+            ->with('meta')
+            ->where('drv_spk_code', $code)
+            ->firstOrFail();
+
+        $token = optional($spk->meta)->drv_qr_token;
+        abort_if(! $token, 404, 'QR token belum tersedia untuk SPK ini.');
+
+        $renderer = new ImageRenderer(
+            new RendererStyle(280, 1),
+            new SvgImageBackEnd()
+        );
+        $writer = new Writer($renderer);
+        $svg = $writer->writeString($token);
+
+        return response($svg, 200, [
+            'Content-Type'  => 'image/svg+xml',
+            'Cache-Control' => 'no-store',
+        ]);
+    }
+
+    /**
+     * POST /trips/{spk}/force-close  [DIHAPUS — gunakan cancelRequest → SPV approve]
+     * Ditandai deprecated; route sudah dihapus dari web.php.
+     */
+    private function forceClose(Request $request, int $spk): RedirectResponse
+    {
+        $data = $request->validate([
+            'reason'          => ['required', 'string', 'max:500'],
+            'spk_snapshot_at' => ['nullable', 'string'],
+        ]);
+
+        $row = Spk::query()->findOrFail($spk);
+
+        if (in_array($row->drv_status, [Spk::STATUS_CLOSED, Spk::STATUS_CANCELLED, Spk::STATUS_EXPIRED])) {
+            return back()->with('error', 'SPK sudah tidak aktif (status: ' . $row->drv_status . ').');
+        }
+
+        // HE20: optimistic concurrency — cegah dua dispatcher beraksi bersamaan.
+        if (! empty($data['spk_snapshot_at'])) {
+            try {
+                $snapshot = \Illuminate\Support\Carbon::parse($data['spk_snapshot_at']);
+                if ($row->updated_at && $row->updated_at->gt($snapshot->addSecond())) {
+                    return back()->with('error',
+                        'Data SPK berubah sejak halaman ini dibuka (kemungkinan dispatcher lain baru saja melakukan aksi). ' .
+                        'Refresh halaman dan coba lagi.'
+                    );
+                }
+            } catch (\Throwable) { /* parse error → lewati saja */ }
+        }
+
+        $actor = (string) (Auth::guard('drvhub_web')->user()?->usr_loginname ?? 'system');
+
+        $row->load('meta');
+
+        DB::transaction(function () use ($row, $data, $actor) {
+            $row->update([
+                'drv_status'      => Spk::STATUS_CANCELLED,
+                'drv_note'        => 'Dibatalkan paksa oleh Dispatcher: ' . $data['reason'],
+                'rec_userupdated' => $actor,
+            ]);
+
+            // Tulis event 'force_closed' ke drv_tr_spk_event agar audit trail
+            // tersedia di timeline SPK (bukan hanya di drv_audit_logs).
+            // Gunakan pool_dest_code sebagai titik referensi (tidak ada GPS nyata
+            // karena aksi ini dilakukan dari web panel PC dispatcher).
+            $destCode = $row->meta?->drv_pool_dest_code
+                ?? $row->drv_from_code
+                ?? $row->drv_dest_code;
+
+            if ($destCode) {
+                SpkEvent::create([
+                    'drv_spk_code'        => $row->drv_spk_code,
+                    'drv_event'           => 'force_closed',
+                    'drv_dest_code'       => $destCode,
+                    'drv_latitude'        => 0.0,
+                    'drv_longitude'       => 0.0,
+                    'drv_distance_m'      => 0,
+                    'drv_note'            => 'Force close oleh dispatcher. Alasan: ' . $data['reason'],
+                    'drv_actor_loginname' => $actor,
+                    'rec_areacode'        => (string) $row->rec_areacode,
+                    'rec_comcode'         => (string) $row->rec_comcode,
+                ]);
+            }
+        });
+
+        AuditLog::log('force_close_spk', $row, null, ['reason' => $data['reason']]);
+
+        return redirect()
+            ->route('driver-hub.web.trips.show', $spk)
+            ->with('success', 'SPK ' . $row->drv_spk_code . ' berhasil ditutup paksa.');
+    }
+
+    // =========================================================================
+    // OVERRIDE TITIK RUTE SPK — request oleh Dispatcher, approval oleh SPV
+    // =========================================================================
+
+    /**
+     * POST /trips/{spk}/route-override
+     * Dispatcher mengajukan perubahan titik pada posisi tertentu (point 1–6).
+     * SPK terus berjalan normal — override baru berlaku setelah SPV approve.
+     */
+    public function routeOverrideRequest(Request $request, int $spk): RedirectResponse
+    {
+        $data = $request->validate([
+            'point_pos'  => ['required', 'integer', 'min:1', 'max:6'],
+            'new_code'   => ['required', 'string', 'max:50',
+                             'exists:drv_tr_longlat,drv_code_longlat'],
+            'reason'     => ['required', 'string', 'max:500'],
+        ]);
+
+        $row = Spk::query()->findOrFail($spk);
+
+        if (in_array($row->drv_status, [Spk::STATUS_CLOSED, Spk::STATUS_CANCELLED, Spk::STATUS_EXPIRED])) {
+            return back()->with('error', 'SPK sudah tidak aktif.');
+        }
+
+        // Cegah duplikat pending pada posisi yang sama
+        $existingPending = SpkRouteOverride::query()
+            ->where('drv_spk_id', $spk)
+            ->where('drv_point_pos', $data['point_pos'])
+            ->where('drv_override_status', SpkRouteOverride::STATUS_PENDING)
+            ->exists();
+
+        if ($existingPending) {
+            return back()->with('error', 'Sudah ada permohonan ubah titik pada posisi ini yang menunggu persetujuan SPV.');
+        }
+
+        // Ambil kode titik asli dari rute template
+        $origCode = null;
+        if ($row->route) {
+            $origCode = $row->route->{'ms_point_' . $data['point_pos']};
+        }
+
+        $actor = (string) (Auth::guard('drvhub_web')->user()?->usr_loginname ?? 'system');
+
+        SpkRouteOverride::create([
+            'drv_spk_id'          => $spk,
+            'drv_spk_code'        => $row->drv_spk_code,
+            'drv_point_pos'       => $data['point_pos'],
+            'drv_orig_code'       => $origCode,
+            'drv_new_code'        => $data['new_code'],
+            'drv_reason'          => $data['reason'],
+            'drv_requested_by'    => $actor,
+            'drv_requested_at'    => now(),
+            'drv_override_status' => SpkRouteOverride::STATUS_PENDING,
+            'rec_status'          => 1,
+        ]);
+
+        AuditLog::log('route_override_request', $row, null, [
+            'point_pos' => $data['point_pos'],
+            'orig_code' => $origCode,
+            'new_code'  => $data['new_code'],
+            'reason'    => $data['reason'],
+        ]);
+
+        return back()->with('success', 'Permohonan ubah titik rute diajukan ke SPV. SPK tetap berjalan dengan rute lama sampai disetujui.');
+    }
+
+    /**
+     * POST /trips/{spk}/route-override/{override}/approve
+     * SPV menyetujui perubahan titik — override berlaku efektif.
+     */
+    public function routeOverrideApprove(Request $request, int $spk, int $override): RedirectResponse
+    {
+        $user = Auth::guard('drvhub_web')->user();
+        if (! $user || (! $user->isSpv() && ! $user->isAdmin())) {
+            return back()->with('error', 'Hanya SPV atau Admin yang dapat menyetujui ubah titik rute.');
+        }
+
+        $ov = SpkRouteOverride::query()
+            ->where('id', $override)
+            ->where('drv_spk_id', $spk)
+            ->firstOrFail();
+
+        if (! $ov->isPending()) {
+            return back()->with('error', 'Permohonan ini sudah diputuskan sebelumnya.');
+        }
+
+        $actor = (string) ($user->usr_loginname ?? 'system');
+
+        $ov->update([
+            'drv_override_status' => SpkRouteOverride::STATUS_APPROVED,
+            'drv_approved_by'     => $actor,
+            'drv_actioned_at'     => now(),
+        ]);
+
+        AuditLog::log('route_override_approve', $ov, null, [
+            'point_pos'    => $ov->drv_point_pos,
+            'orig_code'    => $ov->drv_orig_code,
+            'new_code'     => $ov->drv_new_code,
+            'requested_by' => $ov->drv_requested_by,
+        ]);
+
+        return back()->with('success', 'Override titik rute disetujui. Titik baru berlaku efektif.');
+    }
+
+    /**
+     * POST /trips/{spk}/route-override/{override}/reject
+     * SPV menolak perubahan titik — rute asli tetap berlaku.
+     */
+    public function routeOverrideReject(Request $request, int $spk, int $override): RedirectResponse
+    {
+        $user = Auth::guard('drvhub_web')->user();
+        if (! $user || (! $user->isSpv() && ! $user->isAdmin())) {
+            return back()->with('error', 'Hanya SPV atau Admin yang dapat menolak ubah titik rute.');
+        }
+
+        $data = $request->validate([
+            'reject_reason' => ['required', 'string', 'max:500'],
+        ]);
+
+        $ov = SpkRouteOverride::query()
+            ->where('id', $override)
+            ->where('drv_spk_id', $spk)
+            ->firstOrFail();
+
+        if (! $ov->isPending()) {
+            return back()->with('error', 'Permohonan ini sudah diputuskan sebelumnya.');
+        }
+
+        $actor = (string) ($user->usr_loginname ?? 'system');
+
+        $ov->update([
+            'drv_override_status' => SpkRouteOverride::STATUS_REJECTED,
+            'drv_approved_by'     => $actor,
+            'drv_reject_reason'   => $data['reject_reason'],
+            'drv_actioned_at'     => now(),
+        ]);
+
+        AuditLog::log('route_override_reject', $ov, null, [
+            'point_pos'     => $ov->drv_point_pos,
+            'reject_reason' => $data['reject_reason'],
+        ]);
+
+        return back()->with('success', 'Permohonan ubah titik ditolak. Rute asli tetap berlaku.');
+    }
+
+    // =========================================================================
+    // PEMBATALAN SPK — request oleh Dispatcher, approval oleh SPV
+    // =========================================================================
+
+    /**
+     * POST /trips/{spk}/cancel-request
+     * Dispatcher mengajukan permohonan pembatalan SPK dengan alasan.
+     * SPK tidak langsung dibatalkan — menunggu approval SPV.
+     */
+    public function cancelRequest(Request $request, int $spk): RedirectResponse
+    {
+        $data = $request->validate([
+            'cancel_reason' => ['required', 'string', 'max:500'],
+        ]);
+
+        $row = Spk::query()->findOrFail($spk);
+
+        if (in_array($row->drv_status, [Spk::STATUS_CLOSED, Spk::STATUS_CANCELLED, Spk::STATUS_EXPIRED])) {
+            return back()->with('error', 'SPK sudah tidak aktif (status: ' . $row->drv_status . ').');
+        }
+        if ($row->drv_cancel_status === Spk::CANCEL_PENDING) {
+            return back()->with('error', 'Permohonan pembatalan sudah diajukan sebelumnya dan menunggu persetujuan SPV.');
+        }
+
+        $actor = (string) (Auth::guard('drvhub_web')->user()?->usr_loginname ?? 'system');
+
+        $row->update([
+            'drv_cancel_by'           => $actor,
+            'drv_cancel_reason'       => $data['cancel_reason'],
+            'drv_cancel_status'       => Spk::CANCEL_PENDING,
+            'drv_cancel_approved_by'  => null,
+            'drv_cancel_reject_reason'=> null,
+            'drv_cancel_requested_at' => now(),
+            'drv_cancel_actioned_at'  => null,
+            'rec_userupdated'         => $actor,
+        ]);
+
+        AuditLog::log('cancel_request_spk', $row, null, ['reason' => $data['cancel_reason']]);
+
+        return back()->with('success', 'Permohonan pembatalan SPK ' . $row->drv_spk_code . ' telah diajukan. Menunggu persetujuan SPV.');
+    }
+
+    /**
+     * POST /trips/{spk}/cancel-approve
+     * SPV menyetujui permohonan pembatalan — SPK langsung jadi cancelled.
+     */
+    public function cancelApprove(Request $request, int $spk): RedirectResponse
+    {
+        $user = Auth::guard('drvhub_web')->user();
+        if (! $user || (! $user->isSpv() && ! $user->isAdmin())) {
+            return back()->with('error', 'Hanya SPV atau Admin yang dapat menyetujui pembatalan.');
+        }
+
+        $row = Spk::query()->findOrFail($spk);
+
+        if ($row->drv_cancel_status !== Spk::CANCEL_PENDING) {
+            return back()->with('error', 'Tidak ada permohonan pembatalan yang menunggu persetujuan.');
+        }
+
+        $actor = (string) ($user->usr_loginname ?? 'system');
+
+        DB::transaction(function () use ($row, $actor) {
+            $row->update([
+                'drv_status'             => Spk::STATUS_CANCELLED,
+                'drv_cancel_status'      => Spk::CANCEL_APPROVED,
+                'drv_cancel_approved_by' => $actor,
+                'drv_cancel_actioned_at' => now(),
+                'rec_userupdated'        => $actor,
+            ]);
+
+            // Audit trail di event timeline
+            $destCode = $row->drv_dest_code ?? $row->drv_from_code;
+            if ($destCode) {
+                SpkEvent::create([
+                    'drv_spk_code'        => $row->drv_spk_code,
+                    'drv_event'           => 'cancelled',
+                    'drv_dest_code'       => $destCode,
+                    'drv_latitude'        => 0.0,
+                    'drv_longitude'       => 0.0,
+                    'drv_distance_m'      => 0,
+                    'drv_note'            => 'Pembatalan disetujui oleh SPV ' . $actor . '. Alasan: ' . ($row->drv_cancel_reason ?? '—'),
+                    'drv_actor_loginname' => $actor,
+                    'rec_areacode'        => (string) $row->rec_areacode,
+                    'rec_comcode'         => (string) $row->rec_comcode,
+                ]);
+            }
+        });
+
+        AuditLog::log('cancel_approve_spk', $row, null, [
+            'cancel_by'     => $row->drv_cancel_by,
+            'cancel_reason' => $row->drv_cancel_reason,
+        ]);
+
+        return back()->with('success', 'Pembatalan SPK ' . $row->drv_spk_code . ' telah disetujui.');
+    }
+
+    /**
+     * POST /trips/{spk}/cancel-reject
+     * SPV menolak permohonan pembatalan — SPK kembali aktif seperti semula.
+     */
+    public function cancelReject(Request $request, int $spk): RedirectResponse
+    {
+        $user = Auth::guard('drvhub_web')->user();
+        if (! $user || (! $user->isSpv() && ! $user->isAdmin())) {
+            return back()->with('error', 'Hanya SPV atau Admin yang dapat menolak pembatalan.');
+        }
+
+        $data = $request->validate([
+            'reject_reason' => ['required', 'string', 'max:500'],
+        ]);
+
+        $row = Spk::query()->findOrFail($spk);
+
+        if ($row->drv_cancel_status !== Spk::CANCEL_PENDING) {
+            return back()->with('error', 'Tidak ada permohonan pembatalan yang menunggu persetujuan.');
+        }
+
+        $actor = (string) ($user->usr_loginname ?? 'system');
+
+        $row->update([
+            'drv_cancel_status'        => Spk::CANCEL_REJECTED,
+            'drv_cancel_approved_by'   => $actor,
+            'drv_cancel_reject_reason' => $data['reject_reason'],
+            'drv_cancel_actioned_at'   => now(),
+            'rec_userupdated'          => $actor,
+        ]);
+
+        AuditLog::log('cancel_reject_spk', $row, null, [
+            'cancel_by'     => $row->drv_cancel_by,
+            'reject_reason' => $data['reject_reason'],
+        ]);
+
+        return back()->with('success', 'Permohonan pembatalan SPK ' . $row->drv_spk_code . ' telah ditolak. SPK tetap aktif.');
+    }
+
+    /**
+     * POST /trips/{spk}/reassign
+     * Intervensi Darurat: Dispatcher mengoper SPK yang sedang berjalan ke Supir lain.
+     */
+    public function reassign(Request $request, int $spk): RedirectResponse
+    {
+        $data = $request->validate([
+            'new_driver_id'  => ['required', 'integer', 'exists:drv_users,id'],
+            'reason'         => ['required', 'string', 'max:500'],
+            'spk_snapshot_at'=> ['nullable', 'string'],
+        ]);
+
+        $row = Spk::query()->findOrFail($spk);
+
+        if (in_array($row->drv_status, [Spk::STATUS_CLOSED, Spk::STATUS_CANCELLED, Spk::STATUS_EXPIRED])) {
+            return back()->with('error', 'Tidak bisa mengoper SPK yang sudah ' . $row->drv_status . '.');
+        }
+
+        // HE20: optimistic concurrency — cegah dua dispatcher beraksi bersamaan.
+        if (! empty($data['spk_snapshot_at'])) {
+            try {
+                $snapshot = \Illuminate\Support\Carbon::parse($data['spk_snapshot_at']);
+                if ($row->updated_at && $row->updated_at->gt($snapshot->addSecond())) {
+                    return back()->with('error',
+                        'Data SPK berubah sejak halaman ini dibuka (kemungkinan dispatcher lain baru saja melakukan aksi). ' .
+                        'Refresh halaman dan coba lagi.'
+                    );
+                }
+            } catch (\Throwable) { /* parse error → lewati saja */ }
+        }
+
+        if ((int) $row->drv_driver_id === (int) $data['new_driver_id']) {
+            return back()->with('error', 'Supir pengganti tidak boleh sama dengan supir saat ini.');
+        }
+
+        // HE9: blokir reassign saat driver sedang aktif di lapangan.
+        // SPK in_progress artinya driver sudah scan-open dan sedang berjalan.
+        // Dispatcher harus hubungi driver atau gunakan Force Close terlebih dahulu.
+        if ($row->drv_status === Spk::STATUS_IN_PROGRESS) {
+            return back()->with('error',
+                'Tidak dapat mengoper SPK yang sedang in_progress — driver aktif di lapangan. ' .
+                'Hubungi driver terlebih dahulu. Jika darurat, gunakan Batalkan Paksa SPK, lalu buat SPK baru untuk supir pengganti.'
+            );
+        }
+
+        $oldDriverId = $row->drv_driver_id;
+        $actor = (string) (Auth::guard('drvhub_web')->user()?->usr_loginname ?? 'system');
+
+        $row->update([
+            'drv_driver_id'   => $data['new_driver_id'],
+            'drv_note'        => 'Dioper ke supir ID ' . $data['new_driver_id'] . ' oleh Dispatcher. Alasan: ' . $data['reason'],
+            'rec_userupdated' => $actor,
+        ]);
+
+        AuditLog::log('reassign_spk', $row, null, [
+            'old_driver_id' => $oldDriverId,
+            'new_driver_id' => $data['new_driver_id'],
+            'reason'        => $data['reason'],
+        ]);
+
+        return redirect()
+            ->route('driver-hub.web.trips.show', $spk)
+            ->with('success', 'SPK ' . $row->drv_spk_code . ' berhasil dioper ke supir baru.');
     }
 }

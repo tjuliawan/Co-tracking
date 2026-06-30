@@ -23,6 +23,15 @@ class DriverHubServiceProvider extends ServiceProvider
         // walaupun feature flag dimatikan (supaya rollback aman).
         $this->loadMigrationsFrom(__DIR__ . '/../Database/Migrations');
 
+        if ($this->app->runningInConsole()) {
+            $this->commands([
+                \App\Modules\DriverHub\Console\SmokeSpkCommand::class,
+                \App\Modules\DriverHub\Console\ExpireSpkCommand::class,
+                \App\Modules\DriverHub\Console\PurgeTrackingCommand::class,
+                \App\Modules\DriverHub\Console\ResyncCoTrackingStatusCommand::class,
+            ]);
+        }
+
         if (! config('driver_hub.enabled', true)) {
             return;
         }

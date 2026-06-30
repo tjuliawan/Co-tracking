@@ -6,180 +6,205 @@
 
 ```mermaid
 flowchart LR
-    subgraph Handheld["Handheld Android (Driver_Hub)"]
-        UI[Activities/Layouts]
-        SM[SessionManager<br/>SharedPreferences]
-        REPO[Repository / API Client<br/>Retrofit + OkHttp]
-        GPS[FusedLocationProvider]
+    subgraph Web["Web Browser (Dispatcher / Admin)"]
+        WB[Blade Templates\nBootstrap / HTMX AJAX]
+    end
+
+    subgraph Android["Android App (Driver)"]
+        UI[Activities / Fragments]
+        GPS[FusedLocationProvider\nForeground Service]
     end
 
     subgraph Mono["Laravel 11 (Modular Monolith)"]
         direction TB
         subgraph Core["Core / Existing Modules"]
-            EX[ERP / WMS / dll<br/>(tabel existing)]
+            EX[ERP / WMS / dll\n(tabel tanpa prefix)]
         end
-        subgraph DH["Module: DriverHub (NEW)"]
-            AUTH[Sanctum Guard<br/>driver-hub-api]
-            CTRL[Controllers<br/>/api/v1/driver-hub/*]
+        subgraph DH["Module: DriverHub"]
+            WEBCTRL[Web Controllers\n/driver-hub/*]
+            APICTRL[API Controllers\n/api/v1/driver-hub/*]
             SVC[Services / Use Cases]
-            JOB[Queue Jobs]
+            MDL[Models drv_*]
         end
-        EVT[Event Bus<br/>Laravel Events]
-        Core -. listen .- EVT
-        DH -. publish .- EVT
     end
 
-    subgraph DB["MS SQL Server (shared)"]
-        T1[(Tabel existing<br/>tanpa prefix)]
-        T2[(Tabel drvhub_*<br/>milik Driver_Hub)]
+    subgraph DB["MS SQL Server"]
+        T1[(driverhub\ndrv_* tables)]
+        T2[(RCM_HGS_DUMMY\nread-only)]
     end
 
-    UI --> SM
-    UI --> REPO
-    GPS --> REPO
-    REPO -->|HTTPS + Bearer Token| CTRL
-    CTRL --> AUTH
-    CTRL --> SVC
-    SVC --> T2
-    SVC --> JOB
+    WB -->|Session Cookie| WEBCTRL
+    UI -->|HTTPS + Bearer Token| APICTRL
+    GPS -->|Batch GPS POST| APICTRL
+    WEBCTRL --> SVC
+    APICTRL --> SVC
+    SVC --> MDL
+    MDL --> T1
+    SVC -->|read-only| T2
     Core --> T1
 ```
 
 **Aturan emas**:
-- Modul `DriverHub` HANYA boleh menulis ke tabel `drvhub_*`
-- Modul existing TIDAK boleh akses tabel `drvhub_*` langsung — harus via Service/Event Driver_Hub
-- Tidak ada FK keras lintas modul (lihat [08-modular-monolith.md §8](08-modular-monolith.md))
+- Modul `DriverHub` hanya menulis ke tabel `drv_*`
+- Baca `RCM_HGS_DUMMY` via connection alias `rcm` — READ ONLY
+- Modul existing tidak boleh akses tabel `drv_*` langsung
 
-## Layer Android
+## Dua Entry Point
 
-```
-com.example.coatracking            ← package legacy, brand: Driver_Hub
-├── ui/
-│   ├── splash/      SplashScreenActivity
-│   ├── auth/        LoginActivity, RegisterActivity
-│   ├── main/        MainActivity (dashboard)
-│   ├── delivery/    DeliveryListActivity, DeliveryDetailActivity (future)
-│   └── tracking/    TrackingService (foreground service, future)
-├── data/
-│   ├── api/         ApiClient, DriverHubApi (Retrofit)
-│   ├── model/       Company, Branch, User, Delivery, TrackingPoint
-│   ├── repo/        AuthRepository, DeliveryRepository, TrackingRepository
-│   └── local/       SessionManager
-└── util/            Validators, Extensions
-```
+| Entry Point | Path | Auth | Pengguna |
+|-------------|------|------|----------|
+| **Web Panel** | `/driver-hub/*` | Session guard `drvhub_web` | Dispatcher, Admin, Super Admin, SPV |
+| **REST API** | `/api/v1/driver-hub/*` | Bearer token (`DevTokenAuth`) | Driver (Android app) |
 
-## Layer Backend (Modular Monolith)
+## Layer Backend — Struktur Modul
 
 ```
-app/
-├── Core/                                       ← shared kernel (opsional)
-└── Modules/
-    └── DriverHub/                              ← MODUL KITA
-        ├── Http/
-        │   ├── Controllers/Api/V1/
-        │   │   ├── AuthController.php
-        │   │   ├── CompanyController.php
-        │   │   ├── BranchController.php
-        │   │   ├── DeliveryController.php
-        │   │   └── TrackingController.php
-        │   ├── Requests/                       ← FormRequest
-        │   └── Resources/                      ← API Resource
-        ├── Models/                             ← Company, Branch, User, Truck, ...
-        ├── Services/                           ← DeliveryStatusService, TrackingService
-        ├── Policies/                           ← DeliveryPolicy, dll
-        ├── Events/                             ← DeliveryStatusChanged
-        ├── Listeners/
-        ├── Contracts/                          ← public API utk modul lain
-        ├── Database/
-        │   ├── Migrations/                     ← create_drvhub_*_table.php
-        │   └── Seeders/                        ← DriverHubDatabaseSeeder
-        ├── Routes/
-        │   └── api.php                         ← prefix /api/v1/driver-hub
-        ├── Config/
-        │   └── driver_hub.php
-        ├── Lang/id/
-        └── Providers/
-            └── DriverHubServiceProvider.php
+app/Modules/DriverHub/
+├── Config/
+│   └── driver_hub.php              ← feature flag, TTL SPK, geofence toggle
+├── Console/
+│   └── SmokeSpkCommand.php         ← php artisan drvhub:smoke-spk
+├── Database/
+│   ├── Migrations/                 ← semua file migration drv_*
+│   └── Seeders/
+│       ├── DriverHubDemoSeeder.php
+│       └── DriverHubMasterSeeder.php
+├── Http/
+│   ├── Controllers/
+│   │   ├── Api/V1/
+│   │   │   ├── AuthController.php
+│   │   │   ├── LookupController.php
+│   │   │   └── SpkController.php
+│   │   └── Web/
+│   │       ├── AuthController.php
+│   │       ├── DispatcherDashboardController.php
+│   │       ├── DispatcherTripController.php
+│   │       ├── MasterLonglatController.php
+│   │       ├── MasterRouteController.php
+│   │       ├── DriverManagementController.php
+│   │       ├── UserManagementController.php
+│   │       ├── AuditLogController.php
+│   │       └── ProfileController.php
+│   ├── Middleware/
+│   │   ├── DevTokenAuth.php        ← Bearer token auth (sementara, rencana → Sanctum)
+│   │   └── EnsureWebUser.php       ← Guard web panel
+│   ├── Requests/                   ← FormRequest validasi
+│   └── Resources/
+│       └── SpkResource.php         ← JSON response format untuk API
+├── Models/
+│   ├── User.php                    ← drv_users
+│   ├── Spk.php                     ← drv_tr_spk_h
+│   ├── SpkItem.php                 ← drv_tr_spk_d
+│   ├── SpkMeta.php                 ← drv_tr_spk_meta
+│   ├── SpkEvent.php                ← drv_tr_spk_event
+│   ├── SpkProof.php                ← drv_tr_spk_proof
+│   ├── SpkBbm.php                  ← drv_tr_spk_bbm
+│   ├── SpkTracking.php             ← drv_tr_spk_tracking
+│   ├── Longlat.php                 ← drv_tr_longlat
+│   ├── Route.php                   ← drv_ms_route
+│   └── AuditLog.php                ← drv_audit_logs
+├── Providers/
+│   └── DriverHubServiceProvider.php
+├── Routes/
+│   ├── api.php                     ← prefix /api/v1/driver-hub
+│   └── web.php                     ← prefix /driver-hub
+├── Resources/views/                ← Blade templates
+└── Services/
+    ├── ImportSpkFromRcmService.php
+    ├── ScanOpenSpkService.php
+    ├── ScanCloseSpkService.php
+    ├── SpkEventService.php
+    ├── SpkBbmService.php
+    ├── StoreSpkProofService.php
+    ├── DriverProvisioningService.php
+    ├── RcmSpkBrowserService.php
+    ├── MasterImportService.php
+    └── MasterDataService.php
 ```
 
-## Endpoint REST Driver_Hub (MVP)
+## Endpoint API (Mobile Driver)
 
-Semua di bawah prefix `/api/v1/driver-hub/`.
+Semua di bawah prefix `/api/v1/driver-hub/`. Auth via `Authorization: Bearer <token>`.
 
 | Method | Path | Auth | Deskripsi |
 |--------|------|------|-----------|
-| POST | `/api/v1/driver-hub/auth/register` | public | Daftar driver baru (status pending) |
-| POST | `/api/v1/driver-hub/auth/login` | public | Login → token Sanctum |
-| POST | `/api/v1/driver-hub/auth/logout` | bearer | Revoke token |
-| GET | `/api/v1/driver-hub/companies` | public | List company (untuk dropdown) |
-| GET | `/api/v1/driver-hub/companies/{id}/branches` | public | List cabang per company |
-| GET | `/api/v1/driver-hub/me` | bearer | Profil driver |
-| GET | `/api/v1/driver-hub/deliveries?status=...` | bearer | Daftar delivery driver |
-| GET | `/api/v1/driver-hub/deliveries/{id}` | bearer | Detail delivery |
-| PATCH | `/api/v1/driver-hub/deliveries/{id}/status` | bearer | Update status |
-| POST | `/api/v1/driver-hub/tracking` | bearer | Kirim batch titik lokasi |
+| GET | `/companies` | public | List company (dropdown login) |
+| GET | `/branches?company_code=` | public | List branch per company |
+| POST | `/auth/register` | public | Daftar driver baru |
+| POST | `/auth/login` | public | Login → Bearer token |
+| POST | `/auth/logout` | bearer | Logout, hapus token |
+| GET | `/auth/me` | bearer | Info driver saat ini |
+| POST | `/auth/update-password` | bearer | Ganti password |
+| GET | `/spk` | bearer | List SPK driver (issued/accepted/in_progress) |
+| GET | `/spk/{code}` | bearer | Detail SPK |
+| POST | `/spk/scan-open` | bearer | Klaim SPK di pool (QR atau manual code) |
+| POST | `/spk/{code}/scan-close` | bearer | Selesaikan SPK di pool |
+| POST | `/spk/{code}/event` | bearer | Catat event (arrived/loaded/unloaded/dst) |
+| POST | `/spk/{code}/event/{id}/proof` | bearer | Upload foto/tanda tangan |
+| POST | `/spk/{code}/bbm` | bearer | Catat isi BBM di SPBU |
+| POST | `/spk/{code}/locations` | bearer | Batch GPS tracking upload |
 
-Auth guard: `driver-hub-api` (provider `drvhub_users`, driver `sanctum`).
+## Endpoint Web Panel (Dispatcher/Admin)
+
+Base prefix `/driver-hub/`, auth via session cookie.
+
+| Kelompok | Path | Deskripsi |
+|----------|------|-----------|
+| Dashboard | `GET /` | Stats real-time |
+| Dashboard | `GET /dashboard/tracking` | Durasi per fase semua SPK |
+| Dashboard | `GET /dashboard/completed` | SPK selesai |
+| Dashboard | `GET /dashboard/export` | Export CSV |
+| SPK | `GET /trips` | Daftar SPK |
+| SPK | `GET /trips/{spk}` | Detail SPK |
+| SPK | `POST /trips/{spk}/force-close` | Force close darurat |
+| SPK | `POST /trips/{spk}/reassign` | Ganti driver |
+| SPK | `POST /trips/{spk}/bbm/{id}/decide` | Approve/reject BBM |
+| RCM Import | `GET /trips/rcm` | Browse order RCM |
+| RCM Import | `POST /trips/rcm/import` | Import SPK dari RCM |
+| Master | `GET /master/longlat` | CRUD lokasi (POOL/PABRIK/DEPO/SPBU) |
+| Master | `GET /master/route` | CRUD rute |
+| Driver | `GET /drivers` | Daftar driver |
+| Driver | `POST /drivers/provision-from-rcm` | Buat akun driver dari RCM |
+| User | `GET /users` | Manajemen dispatcher/admin |
+| Audit | `GET /audit-logs` | Log aksi semua user |
+
+## Auth — Saat Ini vs Rencana
+
+| Layer | Saat ini | Rencana |
+|-------|----------|---------|
+| API Mobile | `DevTokenAuth` — kolom `auth_token` di `drv_users` | Laravel Sanctum (`personal_access_tokens`) |
+| Web Panel | Session guard `drvhub_web` | Tetap session (tidak berubah) |
+
+Config flag: `driver_hub.api_auth_enabled = false` (dev mode) → middleware `DevTokenAuth` masih aktif.
 
 ## Konfigurasi DB Laravel
 
-`config/database.php` — **JANGAN ubah** connection existing. Connection `sqlsrv` tetap tanpa prefix global supaya modul lain tidak rusak:
-
 ```php
+// config/database.php — JANGAN ubah connection existing
 'sqlsrv' => [
-    'driver' => 'sqlsrv',
-    'host' => env('DB_HOST', '127.0.0.1'),
-    'port' => env('DB_PORT', '1433'),
-    'database' => env('DB_DATABASE'),
-    'username' => env('DB_USERNAME'),
-    'password' => env('DB_PASSWORD'),
-    'charset' => 'utf8',
-    'prefix' => '',                              // ← TETAP KOSONG
-    'prefix_indexes' => true,
-    'encrypt' => env('DB_ENCRYPT', 'yes'),
-    'trust_server_certificate' => env('DB_TRUST_SERVER_CERTIFICATE', 'true'),
+    'driver'   => 'sqlsrv',
+    'host'     => env('DB_HOST'),
+    'port'     => env('DB_PORT', 1433),
+    'database' => env('DB_DATABASE'),   // = driverhub
+    'prefix'   => '',                   // ← TETAP KOSONG
+    ...
+],
+'rcm' => [
+    'driver'   => 'sqlsrv',
+    'host'     => env('RCM_DB_HOST'),
+    'database' => env('RCM_DB_DATABASE'),  // = RCM_HGS_DUMMY
+    'username' => env('RCM_DB_USERNAME'),
+    // READ-ONLY access
 ],
 ```
 
-Prefix `drvhub_` ditulis **eksplisit** di tiap migration & model Driver_Hub. Contoh lengkap: [08-modular-monolith.md §4](08-modular-monolith.md).
+Prefix `drv_` ditulis **eksplisit** di tiap migration & model. Extension PHP wajib: `pdo_sqlsrv` + `sqlsrv`.
 
-Extension PHP wajib: `pdo_sqlsrv` + `sqlsrv` (Microsoft Drivers for PHP for SQL Server).
+## Feature Flag
 
-## Auth guard tambahan
-
-`config/auth.php` — **tambah** entry baru, jangan ubah yang existing:
-
-```php
-'guards' => [
-    // ... existing guards (web, api) tetap
-    'driver-hub-api' => [
-        'driver' => 'sanctum',
-        'provider' => 'drvhub_users',
-    ],
-],
-
-'providers' => [
-    // ... existing providers tetap
-    'drvhub_users' => [
-        'driver' => 'eloquent',
-        'model' => App\Modules\DriverHub\Models\User::class,
-    ],
-],
-```
-
-## Feature flag
-
-`.env`:
-```
+```env
 DRIVER_HUB_ENABLED=true
+DRIVERHUB_ENFORCE_GEOFENCE=true
 ```
 
-`config/driver_hub.php`:
-```php
-return [
-    'enabled' => env('DRIVER_HUB_ENABLED', true),
-    'tracking_interval_seconds' => env('DRIVER_HUB_TRACKING_INTERVAL', 30),
-];
-```
-
-Provider skip register routes kalau flag false → modul existing tetap jalan walau Driver_Hub dimatikan.
+`DriverHubServiceProvider` skip registrasi route & view jika flag `DRIVER_HUB_ENABLED=false` → modul existing tetap jalan walau Driver_Hub dimatikan.

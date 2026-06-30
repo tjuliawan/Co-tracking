@@ -11,6 +11,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 
     <script src="https://cdn.tailwindcss.com"></script>
+    {{-- Chart.js dimuat sebelum Alpine agar pasti tersedia saat init() pertama jalan. --}}
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 
     <script>
@@ -34,10 +36,10 @@
                         },
                     },
                     boxShadow: {
-                        'soft':  '0 1px 2px rgba(15,23,42,.04), 0 1px 3px rgba(15,23,42,.06)',
+                        'soft':  '0 10px 40px -10px rgba(15,23,42,.08)',
                         'card':  '0 4px 6px -1px rgba(15,23,42,.05), 0 2px 4px -2px rgba(15,23,42,.05)',
                         'pop':   '0 10px 15px -3px rgba(15,23,42,.08), 0 4px 6px -4px rgba(15,23,42,.06)',
-                        'brand': '0 10px 25px -5px rgba(249,115,22,.35)',
+                        'brand': '0 10px 25px -5px rgba(249,115,22,.45)',
                     },
                     borderRadius: { 'xl2': '1rem' },
                     animation: { 'fade-in': 'fadeIn .25s ease-out', 'slide-in': 'slideIn .25s ease-out' },
@@ -54,10 +56,10 @@
         body { font-feature-settings: 'cv11', 'ss01'; -webkit-font-smoothing: antialiased; }
 
         .nav-link { display:flex; align-items:center; gap:.75rem; padding:.625rem .875rem; border-radius:.625rem;
-                    color:#cbd5e1; font-size:.875rem; font-weight:500; transition: all .15s ease; }
-        .nav-link:hover { background:#1e293b; color:#fff; }
-        .nav-link.active { background:linear-gradient(135deg,#f97316,#ea580c); color:#fff; box-shadow:0 6px 12px -4px rgba(249,115,22,.45); }
-        .nav-link svg { flex:none; opacity:.85; }
+                    color:#cbd5e1; font-size:.875rem; font-weight:500; transition: all .2s ease; }
+        .nav-link:hover { background:rgba(255,255,255,0.05); color:#fff; transform: translateX(4px); }
+        .nav-link.active { background:linear-gradient(135deg,#f97316,#ea580c); color:#fff; box-shadow:0 10px 25px -5px rgba(249,115,22,.45); }
+        .nav-link svg { flex:none; opacity:.85; transition: opacity .2s ease; }
         .nav-link.active svg { opacity:1; }
 
         .stat-card { background:#fff; border:1px solid #e2e8f0; border-radius:1rem; padding:1.25rem;
@@ -82,32 +84,41 @@
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; background-clip: padding-box; }
         ::-webkit-scrollbar-track { background: transparent; }
 
-        /* form controls */
+        /* form controls - premium styling */
         input[type=text], input[type=number], input[type=email], input[type=password],
         input[type=datetime-local], select, textarea {
-            border-radius: .625rem; border-color: #e2e8f0; transition: border-color .15s ease, box-shadow .15s ease;
+            border-radius: .75rem; border: 1px solid #e2e8f0; background-color: #f8fafc;
+            padding: .625rem .875rem; transition: all .2s ease; font-size: .875rem; width: 100%;
         }
         input:focus, select:focus, textarea:focus {
-            border-color: #f97316 !important; box-shadow: 0 0 0 3px rgba(249,115,22,.15) !important;
+            background-color: #fff; border-color: #f97316 !important; 
+            box-shadow: 0 0 0 4px rgba(249,115,22,.1) !important; outline: none;
+        }
+        input:disabled, select:disabled, textarea:disabled {
+            background-color: #e2e8f0; color: #94a3b8; cursor: not-allowed;
         }
     </style>
 </head>
-<body class="bg-ink-50 text-ink-900 font-sans antialiased min-h-screen" x-data="{ sidebar:false }">
+<body class="bg-ink-50 text-ink-900 font-sans antialiased min-h-screen"
+      x-data="{ sidebar:false, collapsed: (localStorage.getItem('drv_sidebar_collapsed')==='1') }"
+      x-init="$watch('collapsed', v => localStorage.setItem('drv_sidebar_collapsed', v?'1':'0'))">
 
 @php $current = request()->route()?->getName(); @endphp
 
-<div class="flex min-h-screen">
+<div class="min-h-screen relative">
 
-    {{-- ========== SIDEBAR (desktop) ========== --}}
-    <aside class="hidden md:flex md:w-64 lg:w-72 flex-col bg-ink-900 text-white sticky top-0 h-screen">
+    {{-- ========== SIDEBAR (desktop, floating + rounded + collapsible) ========== --}}
+    <aside class="hidden md:flex flex-col bg-ink-900 text-white fixed top-3 left-3 bottom-3 rounded-2xl shadow-pop overflow-hidden transition-[width] duration-200 z-30"
+           :class="collapsed ? 'w-[64px]' : 'w-64 lg:w-72'">
         @include('driver_hub::dispatcher.partials.sidebar', ['current' => $current])
     </aside>
 
     {{-- ========== SIDEBAR (mobile drawer) ========== --}}
     <div x-show="sidebar" x-cloak class="md:hidden fixed inset-0 z-40">
         <div class="absolute inset-0 bg-ink-900/60 backdrop-blur-sm" @click="sidebar=false"></div>
-        <aside class="relative w-72 max-w-[80%] h-full bg-ink-900 text-white flex flex-col animate-slide-in">
-            <button @click="sidebar=false" class="absolute top-3 right-3 p-1.5 rounded-lg text-ink-400 hover:bg-ink-800">
+        <aside class="relative w-72 max-w-[80%] h-full bg-ink-900 text-white flex flex-col animate-slide-in rounded-r-2xl overflow-hidden"
+               x-data="{ collapsed: false }">
+            <button @click="sidebar=false" class="absolute top-3 right-3 p-1.5 rounded-lg text-ink-400 hover:bg-ink-800 z-10">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
             </button>
             @include('driver_hub::dispatcher.partials.sidebar', ['current' => $current])
@@ -115,15 +126,23 @@
     </div>
 
     {{-- ========== MAIN ========== --}}
-    <div class="flex-1 flex flex-col min-w-0">
+    <div class="flex flex-col min-h-screen transition-[padding] duration-200"
+         :class="collapsed ? 'md:pl-[88px]' : 'md:pl-[296px] lg:pl-[328px]'">
 
         {{-- Topbar --}}
-        <header class="bg-white/80 backdrop-blur border-b border-ink-200 sticky top-0 z-20">
-            <div class="px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+        <header class="bg-white/90 backdrop-blur-md border-b border-ink-100 sticky top-0 z-20 shadow-sm">
+            <div class="px-4 sm:px-8 py-4 flex items-center justify-between gap-3">
                 <div class="flex items-center gap-3 min-w-0">
                     {{-- mobile hamburger --}}
                     <button @click="sidebar=true" class="md:hidden p-2 rounded-lg hover:bg-ink-100">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+                    </button>
+                    {{-- desktop collapse toggle --}}
+                    <button @click="collapsed = !collapsed"
+                            class="hidden md:inline-flex p-2 rounded-lg hover:bg-ink-100 text-ink-600"
+                            :title="collapsed ? 'Buka sidebar' : 'Minimize sidebar'">
+                        <svg x-show="!collapsed" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11 19l-7-7 7-7m8 14l-7-7 7-7"/></svg>
+                        <svg x-show="collapsed" x-cloak class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7"/></svg>
                     </button>
                     <div class="min-w-0">
                         <nav class="text-xs text-ink-500 hidden sm:block">
@@ -180,5 +199,105 @@
     </div>
 </div>
 
+{{-- Audio Notifikasi BBM --}}
+<audio id="bbm-alarm-audio" preload="auto">
+    <source src="data:audio/mp3;base64,//NExAAAAANIAAAAAExBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq" type="audio/mpeg">
+</audio>
+
+{{-- Toast Notifikasi BBM --}}
+<div id="bbm-toast" class="fixed bottom-4 right-4 bg-brand-500 text-white px-6 py-4 rounded-xl shadow-brand transform translate-y-20 opacity-0 transition-all duration-300 z-50 flex items-center gap-3">
+    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+    <div>
+        <p class="font-bold text-sm">Request BBM Masuk!</p>
+        <p class="text-xs opacity-90"><span id="bbm-toast-count">0</span> antrean menunggu persetujuan.</p>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const BBM_POLL_URL  = "{{ route('driver-hub.web.dashboard.bbm.pending-count') }}";
+        const BBM_INTERVAL  = 60_000; // 60 detik — cukup responsif, tidak membanjiri server
+        let lastBbmCount    = 0;
+        let pollTimer       = null;
+        let fetchInFlight   = false; // cegah concurrent fetch saat tab re-focus
+
+        async function checkPendingBbm() {
+            if (fetchInFlight) return;
+            fetchInFlight = true;
+            try {
+                const res  = await fetch(BBM_POLL_URL, { credentials: 'same-origin' });
+                if (!res.ok) return;
+                const data = await res.json();
+                if (data.count > lastBbmCount) {
+                    playAlarm();
+                    showToast(data.count);
+                }
+                lastBbmCount = data.count;
+            } catch (_) {
+                // jaringan putus → diam saja, coba lagi di interval berikutnya
+            } finally {
+                fetchInFlight = false;
+            }
+        }
+
+        function startPolling() {
+            if (pollTimer !== null) return;
+            pollTimer = setInterval(checkPendingBbm, BBM_INTERVAL);
+        }
+
+        function stopPolling() {
+            if (pollTimer === null) return;
+            clearInterval(pollTimer);
+            pollTimer = null;
+        }
+
+        // Page Visibility API — pause saat tab disembunyikan, resume saat aktif kembali.
+        // Ini yang menyebabkan request menumpuk sebelumnya: tiap tab tetap polling
+        // walau dispatcher tidak sedang melihatnya.
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                stopPolling();
+            } else {
+                checkPendingBbm(); // segera cek saat tab kembali aktif
+                startPolling();
+            }
+        });
+
+        function playAlarm() {
+            const audio = document.getElementById('bbm-alarm-audio');
+            if (!audio) return;
+            audio.volume = 1.0;
+            audio.play().catch(() => {
+                // Fallback Web Audio API beep jika autoplay diblokir browser
+                try {
+                    const ctx  = new (window.AudioContext || window.webkitAudioContext)();
+                    const osc  = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(800, ctx.currentTime);
+                    gain.gain.setValueAtTime(0.1, ctx.currentTime);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.3);
+                } catch (_) {}
+            });
+        }
+
+        function showToast(count) {
+            const toast = document.getElementById('bbm-toast');
+            const label = document.getElementById('bbm-toast-count');
+            if (!toast || !label) return;
+            label.innerText = count;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => toast.classList.add('translate-y-20', 'opacity-0'), 5000);
+        }
+
+        // Mulai polling hanya jika tab sedang terlihat
+        if (!document.hidden) {
+            startPolling();
+        }
+    });
+</script>
 </body>
 </html>

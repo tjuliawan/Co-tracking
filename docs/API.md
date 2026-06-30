@@ -515,22 +515,158 @@ Kalau response 401 datang di endpoint protected → token expired/invalidated �
 
 ---
 
-## 8. Roadmap (belum diimplementasikan, akan ditambah)
+## 8. Driver Flow Events (implemented)
 
-| Endpoint | Tujuan |
-|---|---|
-| `POST /trips/{id}/accept` | Driver klaim SPK (kalau dia bukan suggested driver tapi `allow_reassign=true`) |
-| `POST /trips/{id}/events/scan-open` | Scan QR di pool, status → `accepted/in_progress` |
-| `POST /trips/{id}/events/arrived-pabrik` | GPS event |
-| `POST /trips/{id}/events/loaded` | Kirim no surat jalan + qty muat |
-| `POST /trips/{id}/events/arrived-depo` | GPS event |
-| `POST /trips/{id}/events/unloaded` | No tanda terima + qty bongkar (+ foto) |
-| `POST /trips/{id}/events/scan-close` | Tutup SPK kembali ke pool, status → `closed` |
-| `POST /trips/{id}/locations` (batch) | Stream GPS tracking (interval = `tracking_interval_seconds` di config = default 30s) |
+Semua endpoint di bawah **protected** (header `Authorization: Bearer <token>`) dan hanya untuk user role `driver` status `active`.
 
-Saat endpoint di atas siap, dokumen ini akan diperbarui.
+### 8.1 Scan-Open SPK
+
+`POST /api/v1/driver-hub/trips/scan-open`
+
+Driver scan QR (atau input manual code) di pool saat akan berangkat. Backend mencari SPK dengan `qr_token` **atau** `manual_code`, lalu mentransisikan status: `issued → accepted` (auto-set `accepted_at`, `accept_lat`, `accept_lng`, `claimed_driver_id`, `claimed_truck_id`).
+
+**Request:**
+```json
+{
+  "qr_token": "01J5W2K3...",
+  "manual_code": "47218390",
+  "lat": -6.183333,
+  "lng": 106.945,
+  "claimed_truck_id": 1
+}
+```
+
+> `qr_token` ATAU `manual_code` minimal salah satu wajib.  
+> `claimed_truck_id` opsional — kalau kosong fallback ke `suggested_truck_id` SPK.
+
+**Aturan klaim:**
+- Driver harus `suggested_driver` SPK, **ATAU** SPK punya `allow_reassign=true`.
+- Jika SPK sudah `expired`, request ditolak 422.
+- Idempoten: kalau driver yang sama scan ulang SPK yang sudah dia klaim, response 200 normal.
+
+**Response 200:** payload `data` = WorkOrder lengkap (status sekarang `accepted`).
+
+### 8.2 Post Event (checkpoint)
+
+`POST /api/v1/driver-hub/trips/{workOrder}/events`
+
+Dua bentuk: **JSON** untuk checkpoint sederhana (`arrived_pabrik`, `arrived_depo`), **multipart** untuk yang butuh bukti (`loaded`, `unloaded`).
+
+**JSON (arrived_pabrik / arrived_depo):**
+```json
+{
+  "event_type": "arrived_pabrik",
+  "lat": -6.232,
+  "lng": 107.012,
+  "location_label": "Pabrik Air Bekasi",
+  "notes": null
+}
+```
+
+**Multipart (loaded / unloaded):**
+```
+event_type=loaded
+lat=-6.232
+lng=107.012
+location_label=Pabrik Air Bekasi
+surat_jalan_no=SJ-001/V/26
+qty_full=30
+qty_empty=0
+notes=Muat lengkap
+photo=<file image>
+signature=<file image>
+```
+
+**Alias:** Android boleh kirim `arrived_pickup` (→ disimpan sebagai `arrived_pabrik`) dan `arrived_drop` (→ `arrived_depo`).
+
+**Side-effect status:**
+- Event pertama selain scan-open → SPK `accepted` → `in_progress`.
+- `loaded`   → delivery `assigned` → `picked_up`.
+- `unloaded` → delivery `picked_up` → `delivered`.
+
+**Validasi:**
+- `event_type ∈ {arrived_pabrik, loaded, arrived_depo, unloaded}` (setelah normalisasi alias).
+- SPK harus dalam status `accepted` atau `in_progress`, dan `claimed_driver_id == driver login`.
+- `photo` ≤ 5MB, `signature` ≤ 2MB; harus image (JPEG/PNG).
+
+**Response 201:**
+```json
+{
+  "success": true,
+  "data": {
+    "id": 101,
+    "work_order_id": 12,
+    "event_type": "loaded",
+    "sequence": 3,
+    "location_label": "Pabrik Air Bekasi",
+    "surat_jalan_no": "SJ-001/V/26",
+    "qty_full": 30,
+    "qty_empty": 0,
+    "photo_url": "/storage/drvhub/events/12/abc.jpg",
+    "signature_url": null,
+    "notes": "Muat lengkap",
+    "lat": -6.232,
+    "lng": 107.012,
+    "occurred_at": "2026-05-11T10:25:00+07:00",
+    "created_at": "2026-05-11T10:25:00+07:00"
+  },
+  "message": "Event tersimpan.",
+  "errors": null
+}
+```
+
+### 8.3 Scan-Close SPK
+
+`POST /api/v1/driver-hub/trips/{workOrder}/events/scan-close`
+
+Driver kembali ke pool & scan QR untuk tutup SPK. Status: `accepted|in_progress → closed`.
+
+**Request:**
+```json
+{
+  "qr_token": "01J5W2K3...",
+  "manual_code": "47218390",
+  "lat": -6.183,
+  "lng": 106.945
+}
+```
+
+> `qr_token` dan/atau `manual_code` opsional. Bila dikirim, server cocokkan dengan SPK; tidak cocok → 422.
+
+**Response 200:** payload `data` = WorkOrder lengkap (status `closed`, `closed_at`, `close_lat`, `close_lng` terisi).
+
+### 8.4 Tracking Batch GPS
+
+`POST /api/v1/driver-hub/trips/{workOrder}/locations`
+
+Foreground service Android push batch titik GPS (interval 30s dari config).
+
+**Request:**
+```json
+{
+  "points": [
+    { "lat": -6.230, "lng": 107.010, "accuracy": 8.0, "speed": 12.5, "bearing": 90.0, "recorded_at": "2026-05-11T10:24:00+07:00" },
+    { "lat": -6.231, "lng": 107.011, "accuracy": 7.0, "speed": 13.0, "bearing": 91.5, "recorded_at": "2026-05-11T10:24:30+07:00" }
+  ]
+}
+```
+
+- `points` max 500 item per batch.
+- `recorded_at` ISO 8601.
+
+**Response 200:**
+```json
+{ "success": true, "data": { "accepted": 2 }, "message": "Tracking points diterima (2).", "errors": null }
+```
+
+### 8.5 Detail Work Order (extended)
+
+`GET /api/v1/driver-hub/trips/{workOrder}` sekarang juga mengembalikan:
+- `accepted_at`, `closed_at`
+- `events[]` — array event tersortir `sequence ASC` (bisa kosong)
+- `delivery.drop.contact_name`, `delivery.drop.contact_phone` — auto-fill dari customer master
 
 ---
 
-**Last updated:** 2026-05-11  
+**Last updated:** 2026-05-12  
 **Maintainer:** Backend team Driver_Hub

@@ -2,8 +2,7 @@
 
 use App\Modules\DriverHub\Http\Controllers\Api\V1\AuthController;
 use App\Modules\DriverHub\Http\Controllers\Api\V1\LookupController;
-use App\Modules\DriverHub\Http\Controllers\Api\V1\TripController;
-use App\Modules\DriverHub\Http\Controllers\Api\V1\WorkOrderController;
+use App\Modules\DriverHub\Http\Controllers\Api\V1\SpkController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('api/v1/driver-hub')
@@ -12,32 +11,61 @@ Route::prefix('api/v1/driver-hub')
     ->group(function () {
 
         // ----------- Public (lookup + auth entry) -----------
-        Route::get('companies', [LookupController::class, 'companies'])
-            ->name('companies.index');
-        Route::get('companies/{company}/branches', [LookupController::class, 'branches'])
-            ->name('companies.branches');
+        // Lookup tidak perlu throttle ketat — cukup 60/menit.
+        Route::middleware('throttle:60,1')->group(function () {
+            Route::get('companies', [LookupController::class, 'companies'])
+                ->name('companies.index');
+            Route::get('branches', [LookupController::class, 'branches'])
+                ->name('branches.index');
+        });
 
-        Route::post('auth/register', [AuthController::class, 'register'])
-            ->name('auth.register');
-        Route::post('auth/login', [AuthController::class, 'login'])
-            ->name('auth.login');
+        // Auth entry: throttle ketat 10 request/menit per IP untuk cegah brute-force.
+        Route::middleware('throttle:10,1')->group(function () {
+            Route::post('auth/register', [AuthController::class, 'register'])
+                ->name('auth.register');
+            Route::post('auth/login', [AuthController::class, 'login'])
+                ->name('auth.login');
+        });
 
         // ----------- Protected -----------
         // DEV token middleware (dipasang di DriverHubServiceProvider sebagai 'drvhub.dev-auth').
         // Akan diganti ke 'auth:driver-hub-api' (Sanctum) saat paketnya dipasang.
-        Route::middleware('drvhub.dev-auth')->group(function () {
+        // throttle:120,1 = max 120 request/menit per user (2 req/detik cukup untuk FG service).
+        Route::middleware(['drvhub.dev-auth', 'throttle:120,1'])->group(function () {
 
             Route::post('auth/logout', [AuthController::class, 'logout'])
                 ->name('auth.logout');
             Route::get('auth/me', [AuthController::class, 'me'])
                 ->name('auth.me');
+            Route::post('auth/update-password', [AuthController::class, 'updatePassword'])
+                ->name('auth.update-password');
 
-            // Trips / SPK
-            Route::get('work-orders', [WorkOrderController::class, 'index'])
-                ->name('work-orders.index');
-            Route::post('trips/single', [TripController::class, 'storeSingle'])
-                ->name('trips.single.store');
-            Route::get('trips/{workOrder}', [TripController::class, 'show'])
-                ->name('trips.show');
+            // ----- SPK modern (drv_tr_spk_h) — satu-satunya flow trip -----
+            Route::get('spk', [SpkController::class, 'index'])
+                ->name('spk.index');
+
+            // scan-open & scan-close didaftarkan SEBELUM 'spk/{code}' agar
+            // path 'scan-open' tidak ter-cocok sebagai {code}.
+            Route::post('spk/scan-open', [SpkController::class, 'scanOpen'])
+                ->name('spk.scan-open');
+            Route::post('spk/{code}/scan-close', [SpkController::class, 'scanClose'])
+                ->name('spk.scan-close');
+
+            Route::get('spk/{code}', [SpkController::class, 'show'])
+                ->name('spk.show');
+            Route::post('spk/{code}/event', [SpkController::class, 'storeEvent'])
+                ->name('spk.event');
+            Route::post('spk/{code}/event/{eventId}/proof', [SpkController::class, 'storeProof'])
+                ->whereNumber('eventId')
+                ->name('spk.event.proof');
+
+            // BBM (pengisian bahan bakar saat di SPBU). Hanya muncul di
+            // checkpoint list handheld bila route SPK punya titik SPBU.
+            Route::post('spk/{code}/bbm', [SpkController::class, 'storeBbm'])
+                ->name('spk.bbm.store');
+
+            // Tracking Batch GPS dari layanan Foreground Service Android
+            Route::post('spk/{code}/locations', [SpkController::class, 'storeTrackingBatch'])
+                ->name('spk.locations.store');
         });
     });
