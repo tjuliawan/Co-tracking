@@ -45,7 +45,7 @@
             @endif
         </div>
         <div class="sm:text-right text-sm text-ink-200 space-y-1">
-            <p><span class="text-ink-400">Tanggal:</span> {{ $spk->drv_spk_date?->format('d M Y H:i') ?: '—' }}</p>
+            <p><span class="text-ink-400">Tanggal:</span> {{ $spk->rec_datecreated?->format('d M Y H:i') ?: '—' }}</p>
             <p><span class="text-ink-400">Area:</span> {{ $spk->rec_areacode }} <span class="text-ink-500">·</span> {{ $spk->rec_comcode }}</p>
             <p><span class="text-ink-400">Driver:</span> {{ $spk->driver?->display_name ?: '—' }}</p>
             <p><span class="text-ink-400">Kendaraan:</span> <span class="font-mono">{{ $spk->drv_vehicle_code ?: '—' }}</span></p>
@@ -726,6 +726,11 @@
                                             'rejected' => 'bg-rose-100 text-rose-700 ring-rose-200',
                                             default    => 'bg-amber-100 text-amber-700 ring-amber-200',
                                         };
+                                        $stLabel = match ($b->drv_approval_status) {
+                                            'approved' => 'Disetujui',
+                                            'rejected' => 'Ditolak',
+                                            default    => 'Menunggu',
+                                        };
                                     @endphp
                                     <tr class="border-t border-ink-100 align-top">
                                         <td class="px-5 py-3 text-xs text-ink-700 whitespace-nowrap">
@@ -742,7 +747,7 @@
                                         <td class="px-5 py-3 text-right font-mono text-xs">{{ $b->drv_km_meter ? number_format($b->drv_km_meter) : '—' }}</td>
                                         <td class="px-5 py-3">
                                             <span class="inline-flex items-center text-[11px] px-2 py-0.5 rounded-full ring-1 ring-inset {{ $stClasses }}">
-                                                {{ ucfirst($b->drv_approval_status) }}
+                                                {{ $stLabel }}
                                             </span>
                                             @if ($b->drv_approved_at)
                                                 <div class="text-[10px] text-ink-500 mt-1">
@@ -857,26 +862,30 @@
                     $hasSpbuStep   = $spbuPts->isNotEmpty();
                     $spbuAfterDepo = $hasSpbuStep && $spk->routeSpbuAfterDepo();
 
+                    $poolLabel = $poolPt ? ucfirst(strtolower($poolPt->drv_codedesc)) : 'Pool';
+                    $fromLabel = $fromPt ? ucfirst(strtolower($fromPt->drv_codedesc)) : 'Pabrik';
+                    $destLabel = $destPt ? ucfirst(strtolower($destPt->drv_codedesc)) : 'Depo';
+
                     // Daftarkan langkah secara linear; urutan SPBU vs DEPO mengikuti
                     // posisi nyata di route (sebelum atau sesudah DEPO).
                     $steps = [];
                     $steps[] = ['key' => 'issued',         'event' => null,             'label' => 'Diterbitkan',          'hint' => 'SPK siap dipakai driver'];
-                    $steps[] = ['key' => 'scan_open',      'event' => 'scan_open',      'label' => 'Berangkat dari Pool',  'hint' => 'Driver scan QR di pool'];
-                    $steps[] = ['key' => 'arrived_pabrik', 'event' => 'arrived_pabrik', 'label' => 'Sampai di Pabrik',     'hint' => 'Geofence ASAL 200 m'];
-                    $steps[] = ['key' => 'loaded',         'event' => 'loaded',         'label' => 'Selesai Muat',         'hint' => 'Slide tombol di pabrik'];
+                    $steps[] = ['key' => 'scan_open',      'event' => 'scan_open',      'label' => "Berangkat dari {$poolLabel}",  'hint' => "Driver scan QR di " . strtolower($poolLabel)];
+                    $steps[] = ['key' => 'arrived_pabrik', 'event' => 'arrived_pabrik', 'label' => "Sampai di {$fromLabel}", 'hint' => 'Geofence ASAL 200 m'];
+                    $steps[] = ['key' => 'loaded',         'event' => 'loaded',         'label' => 'Selesai Muat',         'hint' => 'Slide tombol di lokasi muat'];
                     if ($hasSpbuStep && ! $spbuAfterDepo) {
                         // SPBU sebelum DEPO: muat → isi BBM → bongkar
                         $steps[] = ['key' => 'arrived_spbu', 'event' => 'arrived_spbu', 'label' => 'Sampai di SPBU',      'hint' => 'Geofence SPBU 200 m'];
                         $steps[] = ['key' => 'left_spbu',    'event' => 'left_spbu',    'label' => 'Selesai Isi BBM',     'hint' => 'BBM tersubmit & slide tombol'];
                     }
-                    $steps[] = ['key' => 'arrived_depo',   'event' => 'arrived_depo',   'label' => 'Sampai di Depo',       'hint' => 'Geofence TUJUAN 200 m'];
-                    $steps[] = ['key' => 'unloaded',       'event' => 'unloaded',       'label' => 'Selesai Bongkar',      'hint' => 'Slide tombol di depo'];
+                    $steps[] = ['key' => 'arrived_depo',   'event' => 'arrived_depo',   'label' => "Sampai di {$destLabel}", 'hint' => 'Geofence TUJUAN 200 m'];
+                    $steps[] = ['key' => 'unloaded',       'event' => 'unloaded',       'label' => 'Selesai Bongkar',      'hint' => 'Slide tombol di lokasi bongkar'];
                     if ($hasSpbuStep && $spbuAfterDepo) {
                         // SPBU setelah DEPO: bongkar → isi BBM → balik pool
                         $steps[] = ['key' => 'arrived_spbu', 'event' => 'arrived_spbu', 'label' => 'Sampai di SPBU',      'hint' => 'Geofence SPBU 200 m'];
                         $steps[] = ['key' => 'left_spbu',    'event' => 'left_spbu',    'label' => 'Selesai Isi BBM',     'hint' => 'BBM tersubmit & slide tombol'];
                     }
-                    $steps[] = ['key' => 'scan_close',     'event' => 'scan_close',     'label' => 'Kembali ke Pool',      'hint' => 'Driver scan QR di pool'];
+                    $steps[] = ['key' => 'scan_close',     'event' => 'scan_close',     'label' => "Kembali ke {$poolLabel}",      'hint' => "Driver scan QR di " . strtolower($poolLabel)];
 
                     // Tentukan progress: index step yang SUDAH selesai
                     $lastDone = -1;
@@ -968,15 +977,15 @@
                             $reached = $i <= $lastDone;
                             $current = $i === $currentIdx;
                             $ts = $s['event'] && $eventTimes->has($s['event']) ? $eventTimes->get($s['event']) : null;
-                            // step "Diterbitkan" pakai drv_spk_date
-                            if ($s['key'] === 'issued') $ts = $spk->drv_spk_date;
+                            // step "Diterbitkan" pakai rec_datecreated
+                            if ($s['key'] === 'issued') $ts = $spk->rec_datecreated;
 
                             // Durasi dari step sebelumnya (cari step terdekat yg punya timestamp).
                             $prevTs = null;
                             for ($j = $i - 1; $j >= 0; $j--) {
                                 $pk = $steps[$j]['key'];
                                 $pe = $steps[$j]['event'];
-                                if ($pk === 'issued') { $prevTs = $spk->drv_spk_date; break; }
+                                if ($pk === 'issued') { $prevTs = $spk->rec_datecreated; break; }
                                 if ($pe && $eventTimes->has($pe)) { $prevTs = $eventTimes->get($pe); break; }
                             }
                             $deltaSec = ($prevTs && $ts) ? max(0, $ts->getTimestamp() - $prevTs->getTimestamp()) : null;
@@ -1133,14 +1142,13 @@
                                 
                                 <div>
                                     <label class="block mb-1 text-sm font-medium text-ink-700">Pilih Supir Pengganti</label>
-                                    <select name="new_driver_id" required class="w-full rounded-lg border border-ink-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500">
-                                        <option value="">-- Pilih Supir --</option>
-                                        @foreach($drivers as $drv)
-                                            @if($drv->id !== $spk->drv_driver_id)
-                                                <option value="{{ $drv->id }}">{{ $drv->display_name }}</option>
-                                            @endif
-                                        @endforeach
-                                    </select>
+                                    @include('driver_hub::dispatcher.partials.driver-combobox', [
+                                        'drivers'          => $drivers,
+                                        'selectedDriverId' => '',
+                                        'inputName'        => 'new_driver_id',
+                                        'wrapperClass'     => 'w-full',
+                                        'placeholder'      => '-- Pilih Supir --',
+                                    ])
                                 </div>
 
                                 <div>

@@ -45,6 +45,7 @@ class SpkController extends Controller
         $q = Spk::query()
             ->with([
                 'meta.pool',
+                'fromLonglat', 'destLonglat',
                 'route.point1', 'route.point2', 'route.point3',
                 'route.point4', 'route.point5', 'route.point6',
                 'routeOverrides.newPoint',
@@ -86,6 +87,7 @@ class SpkController extends Controller
         $spk->load([
             'driver', 'items',
             'meta.pool',
+            'fromLonglat', 'destLonglat',
             'route.point1', 'route.point2', 'route.point3',
             'route.point4', 'route.point5', 'route.point6',
             'routeOverrides.newPoint',

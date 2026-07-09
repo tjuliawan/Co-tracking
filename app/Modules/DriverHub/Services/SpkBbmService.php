@@ -111,9 +111,11 @@ class SpkBbmService
             ])->status(422);
         }
 
+        // Pakai effectiveRoutePoints() agar route override yang sudah disetujui
+        // SPV ikut diperhitungkan (mis. SPBU pindah titik via override).
         $fuelCodes = array_map(
             fn (Longlat $p) => $p->drv_code_longlat,
-            $spk->route->fuelStops()
+            array_filter($spk->effectiveRoutePoints(), fn (Longlat $p) => $p->isFuelStop())
         );
 
         if (! in_array($spbuCode, $fuelCodes, true)) {

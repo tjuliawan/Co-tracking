@@ -51,101 +51,102 @@ class ScanOpenSpkService
             ]);
         }
 
-        $meta = SpkMeta::query()
-            ->when($qr !== '',     fn ($q) => $q->where('drv_qr_token', $qr))
-            ->when($qr === '' && $manual !== '', function ($q) use ($manual) {
-                // Manual input bisa berupa:
-                //   - manual_code 8 char (drv_manual_code)
-                //   - kode SPK (drv_spk_code, format SPK-YYYYMMDD-XXXXXX)
-                $q->where(function ($qq) use ($manual) {
-                    $qq->where('drv_manual_code', $manual)
-                       ->orWhere('drv_spk_code',  $manual);
-                });
-            })
-            ->with(['pool', 'spk'])
-            ->first();
+        return DB::transaction(function () use ($qr, $manual, $driver, $data) {
+            $meta = SpkMeta::query()
+                ->when($qr !== '',     fn ($q) => $q->where('drv_qr_token', $qr))
+                ->when($qr === '' && $manual !== '', function ($q) use ($manual) {
+                    $q->where(function ($qq) use ($manual) {
+                        $qq->where('drv_manual_code', $manual)
+                           ->orWhere('drv_spk_code',  $manual);
+                    });
+                })
+                ->with(['pool'])
+                ->first();
 
-        if (! $meta || ! $meta->spk) {
-            throw ValidationException::withMessages([
-                'code' => 'SPK tidak ditemukan untuk QR/manual code yang diberikan.',
-            ]);
-        }
+            if (! $meta) {
+                throw ValidationException::withMessages([
+                    'code' => 'SPK tidak ditemukan untuk QR/manual code yang diberikan.',
+                ]);
+            }
 
-        $spk = $meta->spk;
+            $spk = Spk::query()->lockForUpdate()
+                ->where('drv_spk_code', $meta->drv_spk_code)
+                ->first();
+            if (! $spk) {
+                throw ValidationException::withMessages([
+                    'code' => 'Data SPK utama tidak ditemukan.',
+                ]);
+            }
 
-        // Idempotent: driver yang sama scan ulang setelah accepted → return existing.
-        if ($spk->drv_status === Spk::STATUS_ACCEPTED
-            && (int) $spk->drv_driver_id === (int) $driver->id
-        ) {
-            return [
-                'spk'        => $spk->fresh([
-                    'meta.pool', 'items',
-                    'route.point1', 'route.point2', 'route.point3',
-                    'route.point4', 'route.point5', 'route.point6',
-                    'routeOverrides.newPoint',
-                ]),
-                'distance_m' => 0.0,
-                'idempotent' => true,
-            ];
-        }
+            // Idempotent: driver yang sama scan ulang setelah accepted → return existing.
+            if ($spk->drv_status === Spk::STATUS_ACCEPTED
+                && (int) $spk->drv_driver_id === (int) $driver->id
+            ) {
+                return [
+                    'spk'        => $spk->fresh([
+                        'meta.pool', 'items', 'fromLonglat', 'destLonglat',
+                        'route.point1', 'route.point2', 'route.point3',
+                        'route.point4', 'route.point5', 'route.point6',
+                        'routeOverrides.newPoint',
+                    ]),
+                    'distance_m' => 0.0,
+                    'idempotent' => true,
+                ];
+            }
 
-        if ($spk->drv_status === Spk::STATUS_ACCEPTED) {
-            throw ValidationException::withMessages([
-                'code' => 'SPK sudah diklaim driver lain.',
-            ])->status(422);
-        }
+            if ($spk->drv_status === Spk::STATUS_ACCEPTED) {
+                throw ValidationException::withMessages([
+                    'code' => 'SPK sudah diklaim driver lain.',
+                ])->status(422);
+            }
 
-        if ($spk->drv_status !== Spk::STATUS_ISSUED) {
-            throw ValidationException::withMessages([
-                'code' => "Status SPK saat ini '{$spk->drv_status}', tidak bisa di-scan-open.",
-            ])->status(422);
-        }
+            if ($spk->drv_status !== Spk::STATUS_ISSUED) {
+                throw ValidationException::withMessages([
+                    'code' => "Status SPK saat ini '{$spk->drv_status}', tidak bisa di-scan-open.",
+                ])->status(422);
+            }
 
-        if ($meta->isExpired()) {
-            DB::transaction(function () use ($spk, $driver) {
+            if ($meta->isExpired()) {
                 $spk->drv_status      = Spk::STATUS_EXPIRED;
                 $spk->rec_userupdated = $driver->usr_loginname;
                 $spk->save();
-            });
-            throw ValidationException::withMessages([
-                'code' => 'SPK sudah kadaluarsa (lewat drv_expires_at).',
-            ])->status(422);
-        }
+                throw ValidationException::withMessages([
+                    'code' => 'SPK sudah kadaluarsa (lewat drv_expires_at).',
+                ])->status(422);
+            }
 
-        $isSuggested = (int) $meta->drv_suggested_driver_id === (int) $driver->id;
-        if (! $isSuggested && ! $meta->drv_allow_reassign) {
-            throw ValidationException::withMessages([
-                'code' => 'SPK ini bukan untuk Anda dan tidak boleh di-reassign.',
-            ])->status(422);
-        }
+            $isSuggested = (int) $meta->drv_suggested_driver_id === (int) $driver->id;
+            if (! $isSuggested && ! $meta->drv_allow_reassign) {
+                throw ValidationException::withMessages([
+                    'code' => 'SPK ini bukan untuk Anda dan tidak boleh di-reassign.',
+                ])->status(422);
+            }
 
-        $longlat = $meta->pool;
-        if (! $longlat) {
-            throw ValidationException::withMessages([
-                'pool' => 'Pool tidak memiliki koordinat di drv_tr_longlat.',
-            ])->status(422);
-        }
+            $longlat = $meta->pool;
+            if (! $longlat) {
+                throw ValidationException::withMessages([
+                    'pool' => 'Pool tidak memiliki koordinat di drv_tr_longlat.',
+                ])->status(422);
+            }
 
-        $distance = $this->haversineMeters(
-            (float) $longlat->drv_latitude,
-            (float) $longlat->drv_longitude,
-            (float) $data['latitude'],
-            (float) $data['longitude'],
-        );
+            $distance = $this->haversineMeters(
+                (float) $longlat->drv_latitude,
+                (float) $longlat->drv_longitude,
+                (float) $data['latitude'],
+                (float) $data['longitude'],
+            );
 
-        if (config('driverhub.enforce_geofence', true) && $distance > self::POOL_RADIUS_METERS) {
-            throw ValidationException::withMessages([
-                'location' => sprintf(
-                    'Anda %.1f meter dari pool. Maksimal %d meter.',
-                    $distance,
-                    (int) self::POOL_RADIUS_METERS,
-                ),
-            ])->status(422);
-        }
+            if (config('driverhub.enforce_geofence', true) && $distance > self::POOL_RADIUS_METERS) {
+                throw ValidationException::withMessages([
+                    'location' => sprintf(
+                        'Anda %.1f meter dari pool. Maksimal %d meter.',
+                        $distance,
+                        (int) self::POOL_RADIUS_METERS,
+                    ),
+                ])->status(422);
+            }
 
-        $actor = (string) $driver->usr_loginname;
-
-        DB::transaction(function () use ($spk, $meta, $driver, $data, $distance, $actor) {
+            $actor = (string) $driver->usr_loginname;
             $now = now();
 
             $spk->drv_status      = Spk::STATUS_ACCEPTED;
@@ -176,18 +177,18 @@ class ScanOpenSpkService
                 'rec_areacode'        => (string) $spk->rec_areacode,
                 'rec_comcode'         => (string) $spk->rec_comcode,
             ]);
-        });
 
-        return [
-            'spk'        => $spk->fresh([
-                'driver', 'items', 'meta.pool', 'events',
-                'route.point1', 'route.point2', 'route.point3',
-                'route.point4', 'route.point5', 'route.point6',
-                'routeOverrides.newPoint',
-            ]),
-            'distance_m' => $distance,
-            'idempotent' => false,
-        ];
+            return [
+                'spk'        => $spk->fresh([
+                    'driver', 'items', 'meta.pool', 'events', 'fromLonglat', 'destLonglat',
+                    'route.point1', 'route.point2', 'route.point3',
+                    'route.point4', 'route.point5', 'route.point6',
+                    'routeOverrides.newPoint',
+                ]),
+                'distance_m' => $distance,
+                'idempotent' => false,
+            ];
+        });
     }
 
     private function haversineMeters(float $lat1, float $lng1, float $lat2, float $lng2): float

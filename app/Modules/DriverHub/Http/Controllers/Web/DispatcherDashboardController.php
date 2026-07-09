@@ -6,9 +6,11 @@ use App\Modules\DriverHub\Models\Spk;
 use App\Modules\DriverHub\Models\SpkEvent;
 use App\Modules\DriverHub\Models\User;
 use App\Modules\DriverHub\Services\RcmSpkBrowserService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DispatcherDashboardController extends Controller
@@ -101,6 +103,9 @@ class DispatcherDashboardController extends Controller
         $endDate = $endDateStr ? Carbon::parse($endDateStr)->endOfDay() : Carbon::today()->endOfDay();
 
         $baseQuery = Spk::query()
+            ->where(function($q) {
+                $q->whereNull('drv_co_code')->orWhere('drv_co_code', 'not like', 'WT-%');
+            })
             ->when($driverId, fn($q) => $q->where('drv_driver_id', $driverId));
 
         // Hitung sekali jalan via grup status agar tidak query 6×.
@@ -303,8 +308,144 @@ class DispatcherDashboardController extends Controller
         $count = \App\Modules\DriverHub\Models\SpkBbm::query()
             ->where('drv_approval_status', \App\Modules\DriverHub\Models\SpkBbm::APPROVAL_PENDING)
             ->count();
-            
+
         return response()->json(['count' => $count]);
+    }
+
+    /**
+     * JSON endpoint — SPK dari RCM yang belum di-import dan windownya akan segera tiba.
+     *
+     * Window W01=00:00, W02=02:00, ..., W12=22:00 (setiap 2 jam).
+     * Alert dikirim 2 jam sebelum window mulai, dan selama window berlangsung.
+     */
+    public function windowAlerts(): JsonResponse
+    {
+        $now                   = now();
+        $alertThresholdMinutes = 120; // 2 jam sebelum window
+
+        // Tentukan window mana yang perlu alert
+        $candidates = [];
+        for ($w = 1; $w <= 12; $w++) {
+            $winStr    = str_pad($w, 2, '0', STR_PAD_LEFT);
+            $startHour = ($w - 1) * 2;
+
+            $todayStart = $now->copy()->startOfDay()->addHours($startHour);
+            $todayEnd   = $todayStart->copy()->addHours(2);
+
+            if ($now->between($todayStart, $todayEnd)) {
+                // Window sedang berlangsung
+                $candidates[] = [
+                    'win'           => $winStr,
+                    'date'          => $todayStart->toDateString(),
+                    'minutes_until' => 0,
+                    'active'        => true,
+                ];
+            } elseif ($todayStart->gt($now) && (int) $todayStart->diffInMinutes($now) <= $alertThresholdMinutes) {
+                // Window akan mulai hari ini, dalam 2 jam ke depan
+                $minutes = (int) $todayStart->diffInMinutes($now);
+                $candidates[] = [
+                    'win'           => $winStr,
+                    'date'          => $todayStart->toDateString(),
+                    'minutes_until' => $minutes,
+                    'active'        => false,
+                ];
+            } else {
+                // Cek crossover midnight: window besok yang sudah dekat
+                $tomorrowStart = $todayStart->copy()->addDay();
+                if ($tomorrowStart->gt($now) && (int) $tomorrowStart->diffInMinutes($now) <= $alertThresholdMinutes) {
+                    $minutes = (int) $tomorrowStart->diffInMinutes($now);
+                    $candidates[] = [
+                        'win'           => $winStr,
+                        'date'          => $tomorrowStart->toDateString(),
+                        'minutes_until' => $minutes,
+                        'active'        => false,
+                    ];
+                }
+            }
+        }
+
+        if (empty($candidates)) {
+            return response()->json(['count' => 0, 'windows' => []]);
+        }
+
+        $dates = array_unique(array_column($candidates, 'date'));
+        $wins  = array_unique(array_column($candidates, 'win'));
+
+        // Query RCM — ambil SPK hari-hari yang relevan dengan window yang akan segera tiba
+        try {
+            $rcmSpks = DB::connection('rcm')
+                ->table('tr_kp_order_DN')
+                ->whereIn(DB::raw('CONVERT(date, kporderdn_codate)'), $dates)
+                ->whereIn('kporderdn_win', $wins)
+                ->where('rec_status', 1)
+                ->get([
+                    'kporderdn_spk',
+                    'kporderdn_win',
+                    'kporderdn_codate',
+                    'kporderdn_Driver_code',
+                    'kporderdn_cocode',
+                ]);
+        } catch (\Throwable $e) {
+            return response()->json(['count' => 0, 'windows' => [], 'error' => 'rcm_unavailable']);
+        }
+
+        if ($rcmSpks->isEmpty()) {
+            return response()->json(['count' => 0, 'windows' => []]);
+        }
+
+        // Filter yang sudah di-import ke CO Tracking
+        $importedSet = array_flip(
+            Spk::whereIn('drv_spk_code', $rcmSpks->pluck('kporderdn_spk'))
+                ->pluck('drv_spk_code')
+                ->toArray()
+        );
+
+        $pending = $rcmSpks->filter(fn ($r) => ! array_key_exists($r->kporderdn_spk, $importedSet));
+
+        if ($pending->isEmpty()) {
+            return response()->json(['count' => 0, 'windows' => []]);
+        }
+
+        // Bangun label "X mnt lagi" / "Y jam Z mnt lagi" / "Berlangsung"
+        $formatMinutes = function (int $m): string {
+            if ($m <= 0)   return 'Berlangsung';
+            if ($m < 60)   return "{$m} mnt lagi";
+            $h = intdiv($m, 60);
+            $r = $m % 60;
+            return $r > 0 ? "{$h} jam {$r} mnt lagi" : "{$h} jam lagi";
+        };
+
+        $candidateMap = collect($candidates)->keyBy('win');
+
+        $windows = $pending
+            ->groupBy('kporderdn_win')
+            ->map(function ($group, $win) use ($candidateMap, $formatMinutes) {
+                $c       = $candidateMap->get($win);
+                $winNum  = (int) $win;
+                $minutes = $c['minutes_until'] ?? 0;
+
+                return [
+                    'window'       => $win,
+                    'time_label'   => sprintf('%02d:00', ($winNum - 1) * 2),
+                    'minutes_until'=> $minutes,
+                    'active'       => $c['active'] ?? false,
+                    'label'        => $formatMinutes($minutes),
+                    'spks'         => $group->map(fn ($r) => [
+                        'code'       => $r->kporderdn_spk,
+                        'driver'     => $r->kporderdn_Driver_code ?: '—',
+                        'import_url' => route('driver-hub.web.trips.rcm.import.form', [
+                            'kporderdnSpk' => $r->kporderdn_spk,
+                        ]),
+                    ])->values(),
+                ];
+            })
+            ->sortBy('minutes_until')
+            ->values();
+
+        return response()->json([
+            'count'   => $pending->count(),
+            'windows' => $windows,
+        ]);
     }
 
     /**
@@ -325,6 +466,9 @@ class DispatcherDashboardController extends Controller
 
         $base = Spk::query()
             ->where('drv_status', Spk::STATUS_CLOSED)
+            ->where(function($q) {
+                $q->whereNull('drv_co_code')->orWhere('drv_co_code', 'not like', 'WT-%');
+            })
             ->whereBetween('drv_spk_date', [$from, $to])
             ->when($driverId !== '', fn ($qq) => $qq->where('drv_driver_id', $driverId))
             ->when($q !== '', fn ($qq) => $qq->where(function ($w) use ($q) {
@@ -602,6 +746,9 @@ class DispatcherDashboardController extends Controller
 
         $spks = Spk::query()
             ->with(['driver', 'fromLonglat', 'destLonglat', 'events' => fn ($q) => $q->orderBy('rec_datecreated')])
+            ->where(function($q) {
+                $q->whereNull('drv_co_code')->orWhere('drv_co_code', 'not like', 'WT-%');
+            })
             ->whereBetween('drv_spk_date', [$from, $to])
             ->when($request->filled('status'), fn ($q) => $q->where('drv_status', $request->query('status')))
             ->when($request->filled('driver_id'), fn ($q) => $q->where('drv_driver_id', $request->query('driver_id')))

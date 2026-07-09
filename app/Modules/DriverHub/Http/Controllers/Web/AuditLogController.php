@@ -10,8 +10,10 @@ class AuditLogController extends Controller
 {
     public function index(Request $request)
     {
-        $q = trim((string) $request->query('q', ''));
-        $action = trim((string) $request->query('action', ''));
+        $q        = trim((string) $request->query('q', ''));
+        $action   = trim((string) $request->query('action', ''));
+        $dateFrom = trim((string) $request->query('date_from', ''));
+        $dateTo   = trim((string) $request->query('date_to', ''));
 
         $query = AuditLog::query()->orderByDesc('created_at');
 
@@ -27,10 +29,17 @@ class AuditLogController extends Controller
             $query->where('action', $action);
         }
 
-        $logs = $query->paginate(20)->withQueryString();
+        if ($dateFrom !== '') {
+            $query->whereDate('created_at', '>=', $dateFrom);
+        }
 
+        if ($dateTo !== '') {
+            $query->whereDate('created_at', '<=', $dateTo);
+        }
+
+        $logs    = $query->paginate(20)->withQueryString();
         $actions = AuditLog::query()->select('action')->distinct()->orderBy('action')->pluck('action');
 
-        return view('driver_hub::dispatcher.audit_logs.index', compact('logs', 'actions', 'q', 'action'));
+        return view('driver_hub::dispatcher.audit_logs.index', compact('logs', 'actions', 'q', 'action', 'dateFrom', 'dateTo'));
     }
 }

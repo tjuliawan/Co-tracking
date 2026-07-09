@@ -38,6 +38,15 @@ class SpkRouteOverride extends Model
     public const STATUS_APPROVED = 'approved';
     public const STATUS_REJECTED = 'rejected';
 
+    /** Siapa yang menyetujui override. */
+    public const ROLE_SPV                = 'spv';
+    public const ROLE_DISPATCHER_OFFHOURS = 'dispatcher_offhours';
+    public const ROLE_DISPATCHER         = 'dispatcher';
+
+    /** Jam mulai jam kerja (inklusif) — di luar range ini dispatcher boleh approve. */
+    public const WORK_HOUR_START = 7;   // 07:00
+    public const WORK_HOUR_END   = 20;  // 20:00 (eksklusif: < 20 = jam kerja)
+
     protected $fillable = [
         'drv_spk_id',
         'drv_spk_code',
@@ -49,17 +58,36 @@ class SpkRouteOverride extends Model
         'drv_requested_at',
         'drv_override_status',
         'drv_approved_by',
+        'drv_approved_by_role',
         'drv_reject_reason',
         'drv_actioned_at',
+        'drv_spv_review_needed',
+        'drv_spv_reviewed_at',
+        'drv_spv_reviewed_by',
         'rec_status',
     ];
 
     protected $casts = [
-        'drv_point_pos'    => 'integer',
-        'drv_requested_at' => 'datetime',
-        'drv_actioned_at'  => 'datetime',
-        'rec_status'       => 'integer',
+        'drv_point_pos'          => 'integer',
+        'drv_requested_at'       => 'datetime',
+        'drv_actioned_at'        => 'datetime',
+        'drv_spv_review_needed'  => 'integer',
+        'drv_spv_reviewed_at'    => 'datetime',
+        'rec_status'             => 'integer',
     ];
+
+    /** Apakah sekarang di luar jam kerja (dispatcher boleh approve). */
+    public static function isOffHoursNow(): bool
+    {
+        $h = now()->hour;
+        return $h < self::WORK_HOUR_START || $h >= self::WORK_HOUR_END;
+    }
+
+    /** Apakah approval off-hours ini belum direview SPV. */
+    public function needsSpvReview(): bool
+    {
+        return $this->drv_spv_review_needed === 1 && $this->drv_spv_reviewed_at === null;
+    }
 
     public function spk(): BelongsTo
     {

@@ -73,75 +73,85 @@ class SpkEventService
             ]);
         }
 
-        $spk->loadMissing([
-            'events',
-            'route.point1', 'route.point2', 'route.point3',
-            'route.point4', 'route.point5', 'route.point6',
-            'routeOverrides.newPoint',
-        ]);
+        return DB::transaction(function () use ($spk, $event, $data) {
+            // Pessimistic Locking: Kunci baris SPK agar tidak ada transaksi lain (misal cancel/force close) 
+            // yang memodifikasi status SPK ini bersamaan.
+            $lockedSpk = Spk::lockForUpdate()->find($spk->id);
+            if (!$lockedSpk) {
+                throw ValidationException::withMessages([
+                    'event' => 'SPK tidak ditemukan atau sudah dihapus.',
+                ]);
+            }
+            
+            $lockedSpk->loadMissing([
+                'events', 'meta',
+                'route.point1', 'route.point2', 'route.point3',
+                'route.point4', 'route.point5', 'route.point6',
+                'routeOverrides.newPoint',
+            ]);
 
-        // Idempotent retry: kalau last event === event yang diminta, kembalikan
-        // event eksisting (mis. proof upload gagal lalu user retry seluruh form).
-        $lastEvent = $spk->events->sortByDesc('rec_datecreated')->first();
-        if ($lastEvent && $lastEvent->drv_event === $event) {
-            return [
-                'spk'        => $spk->fresh([
-                    'driver', 'items', 'meta.pool', 'events',
-                    'route.point1', 'route.point2', 'route.point3',
-                    'route.point4', 'route.point5', 'route.point6',
-                    'routeOverrides.newPoint',
-                ]),
-                'event'      => $lastEvent,
-                'distance_m' => (float) ($lastEvent->drv_distance_m ?? 0),
-                'idempotent' => true,
-            ];
-        }
-
-        $this->assertNextEvent($spk, $event);
-
-        $longlat = $this->resolveReferenceLonglat($spk, $event);
-
-        if (! $longlat) {
-            throw ValidationException::withMessages([
-                'event' => 'Titik referensi (drv_tr_longlat) tidak terkonfigurasi untuk SPK ini.',
-            ])->status(422);
-        }
-
-        $distance = $this->haversineMeters(
-            (float) $longlat->drv_latitude,
-            (float) $longlat->drv_longitude,
-            (float) $data['latitude'],
-            (float) $data['longitude'],
-        );
-
-        if (config('driverhub.enforce_geofence', true) && $distance > self::FIELD_RADIUS_METERS) {
-            $refLabel = match (true) {
-                in_array($event, self::SPBU_EVENTS,   true) => 'SPBU',
-                in_array($event, self::ORIGIN_EVENTS, true) => 'asal',
-                default                                     => 'tujuan',
-            };
-            throw ValidationException::withMessages([
-                'location' => sprintf(
-                    'Posisi Anda %.1f meter dari titik %s. Harus dalam radius %d meter.',
-                    $distance,
-                    $refLabel,
-                    (int) self::FIELD_RADIUS_METERS,
-                ),
-            ])->status(422);
-        }
-
-        $actor    = (string) ($data['actor_loginname'] ?? 'driver');
-        $destCode = $longlat->drv_code_longlat;
-
-        $spkEvent = DB::transaction(function () use ($spk, $event, $data, $distance, $actor, $destCode) {
-            if ($event === 'loaded' && $spk->drv_status !== Spk::STATUS_IN_PROGRESS) {
-                $spk->drv_status      = Spk::STATUS_IN_PROGRESS;
-                $spk->rec_userupdated = $actor;
-                $spk->save();
+            // Idempotent retry: kalau last event === event yang diminta, kembalikan
+            // event eksisting (mis. proof upload gagal lalu user retry seluruh form).
+            $lastEvent = $lockedSpk->events->sortByDesc('rec_datecreated')->first();
+            if ($lastEvent && $lastEvent->drv_event === $event) {
+                return [
+                    'spk'        => $lockedSpk->fresh([
+                        'driver', 'items', 'meta.pool', 'events',
+                        'fromLonglat', 'destLonglat',
+                        'route.point1', 'route.point2', 'route.point3',
+                        'route.point4', 'route.point5', 'route.point6',
+                        'routeOverrides.newPoint',
+                    ]),
+                    'event'      => $lastEvent,
+                    'distance_m' => (float) ($lastEvent->drv_distance_m ?? 0),
+                    'idempotent' => true,
+                ];
             }
 
-            return SpkEvent::create([
-                'drv_spk_code'        => $spk->drv_spk_code,
+            $this->assertNextEvent($lockedSpk, $event);
+
+            $longlat = $this->resolveReferenceLonglat($lockedSpk, $event);
+
+            if (! $longlat) {
+                throw ValidationException::withMessages([
+                    'event' => 'Titik referensi (drv_tr_longlat) tidak terkonfigurasi untuk SPK ini.',
+                ])->status(422);
+            }
+
+            $distance = $this->haversineMeters(
+                (float) $longlat->drv_latitude,
+                (float) $longlat->drv_longitude,
+                (float) $data['latitude'],
+                (float) $data['longitude'],
+            );
+
+            if (config('driverhub.enforce_geofence', true) && $distance > self::FIELD_RADIUS_METERS) {
+                $refLabel = match (true) {
+                    in_array($event, self::SPBU_EVENTS,   true) => 'SPBU',
+                    in_array($event, self::ORIGIN_EVENTS, true) => 'asal',
+                    default                                     => 'tujuan',
+                };
+                throw ValidationException::withMessages([
+                    'location' => sprintf(
+                        'Posisi Anda %.1f meter dari titik %s. Harus dalam radius %d meter.',
+                        $distance,
+                        $refLabel,
+                        (int) self::FIELD_RADIUS_METERS,
+                    ),
+                ])->status(422);
+            }
+
+            $actor    = (string) ($data['actor_loginname'] ?? 'driver');
+            $destCode = $longlat->drv_code_longlat;
+
+            if ($event === 'loaded' && $lockedSpk->drv_status !== Spk::STATUS_IN_PROGRESS) {
+                $lockedSpk->drv_status      = Spk::STATUS_IN_PROGRESS;
+                $lockedSpk->rec_userupdated = $actor;
+                $lockedSpk->save();
+            }
+
+            $spkEvent = SpkEvent::create([
+                'drv_spk_code'        => $lockedSpk->drv_spk_code,
                 'drv_event'           => $event,
                 'drv_dest_code'       => $destCode,
                 'drv_latitude'        => $data['latitude'],
@@ -153,21 +163,24 @@ class SpkEventService
                 'drv_qty_empty'       => $data['qty_empty'] ?? null,
                 'drv_actor_loginname' => $actor,
                 'drv_note'            => $data['note'] ?? null,
-                'rec_areacode'        => (string) $spk->rec_areacode,
-                'rec_comcode'         => (string) $spk->rec_comcode,
+                'rec_areacode'        => (string) $lockedSpk->rec_areacode,
+                'rec_comcode'         => (string) $lockedSpk->rec_comcode,
             ]);
+            
+            return [
+                'spk'        => $lockedSpk->fresh([
+                        'driver', 'items', 'meta.pool', 'events',
+                        'fromLonglat', 'destLonglat',
+                        'route.point1', 'route.point2', 'route.point3',
+                        'route.point4', 'route.point5', 'route.point6',
+                        'routeOverrides.newPoint',
+                    ]),
+                'event'      => $spkEvent,
+                'distance_m' => $distance,
+            ];
         });
 
-        return [
-            'spk'        => $spk->fresh([
-                    'driver', 'items', 'meta.pool', 'events',
-                    'route.point1', 'route.point2', 'route.point3',
-                    'route.point4', 'route.point5', 'route.point6',
-                    'routeOverrides.newPoint',
-                ]),
-            'event'      => $spkEvent,
-            'distance_m' => $distance,
-        ];
+
     }
 
     /**
@@ -188,8 +201,18 @@ class SpkEventService
         $hasFuelStop  = $this->routeHasFuelStop($spk);
         $spbuAfterDepo = $hasFuelStop && $spk->routeSpbuAfterDepo();
 
+        // Rute dinamis: titik scan awal = titik muat (water tanker / PABRIK-ke-PABRIK).
+        // Driver sudah ada di titik muat saat scan_open → skip arrived_pabrik.
+        $meta              = $spk->meta;
+        $scanPointIsOrigin = $meta
+            && !empty($meta->drv_pool_dest_code)
+            && $meta->drv_pool_dest_code === $spk->drv_from_code;
+
         $next = match (true) {
-            // ── Prabrik (sama di semua cabang) ──────────────────────────
+            // ── Rute dinamis: scan point = titik muat → loaded langsung setelah scan_open ──
+            $scanPointIsOrigin && $status === Spk::STATUS_ACCEPTED && $lastE === 'scan_open' => 'loaded',
+
+            // ── Rute reguler: POOL → PABRIK → … ────────────────────────────────────────────
             $status === Spk::STATUS_ACCEPTED    && $lastE === 'scan_open'      => 'arrived_pabrik',
             $status === Spk::STATUS_ACCEPTED    && $lastE === 'arrived_pabrik' => 'loaded',
 
@@ -273,27 +296,46 @@ class SpkEventService
     }
 
     /**
-     * Pilih titik referensi geofence sesuai event, dari effective route points.
-     * Override yang sudah disetujui SPV otomatis tersubstitusi di sini sehingga
-     * driver divalidasi ke titik baru, bukan titik template ms_route.
+     * Pilih titik referensi geofence sesuai event.
      *
-     *   - origin events  → titik PABRIK dalam effective route
-     *   - dest   events  → titik DEPO dalam effective route
-     *   - spbu   events  → titik SPBU pertama dalam effective route
+     * Geofence diambil dari drv_from_code / drv_dest_code yang sudah di-set
+     * saat import (positional dari route: point2=from, point3=dest). Pendekatan
+     * ini tidak bergantung codedesc (PABRIK/DEPO) sehingga berlaku untuk semua
+     * tipe rute — reguler maupun water tanker PABRIK→PABRIK.
+     *
+     * Override titik yang disetujui SPV (SpkRouteOverride) disubstitusi via
+     * effectiveRoutePoints(); jika from/dest ada di effective points, titik
+     * override dipakai. Fallback ke DB query bila titik tidak ada di route
+     * (mis. from/dest diisi manual saat import tanpa route terdaftar).
+     *
+     *   - origin events → drv_from_code
+     *   - dest   events → drv_dest_code
+     *   - spbu   events → SPBU pertama dalam effective route (tetap pakai codedesc)
      */
     private function resolveReferenceLonglat(Spk $spk, string $event): ?Longlat
     {
         $effectivePoints = collect($spk->effectiveRoutePoints());
 
         if (in_array($event, self::ORIGIN_EVENTS, true)) {
-            return $effectivePoints->first(fn (Longlat $p) => $p->drv_codedesc === Longlat::CODEDESC_PABRIK);
+            if (empty($spk->drv_from_code)) {
+                return null;
+            }
+            return $effectivePoints->firstWhere('drv_code_longlat', $spk->drv_from_code)
+                ?? Longlat::query()->where('drv_code_longlat', $spk->drv_from_code)->first();
         }
+
         if (in_array($event, self::DEST_EVENTS, true)) {
-            return $effectivePoints->first(fn (Longlat $p) => $p->drv_codedesc === Longlat::CODEDESC_DEPO);
+            if (empty($spk->drv_dest_code)) {
+                return null;
+            }
+            return $effectivePoints->firstWhere('drv_code_longlat', $spk->drv_dest_code)
+                ?? Longlat::query()->where('drv_code_longlat', $spk->drv_dest_code)->first();
         }
+
         if (in_array($event, self::SPBU_EVENTS, true)) {
             return $effectivePoints->first(fn (Longlat $p) => $p->isFuelStop());
         }
+
         return null;
     }
 

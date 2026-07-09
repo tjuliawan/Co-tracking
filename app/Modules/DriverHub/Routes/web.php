@@ -8,6 +8,9 @@ use App\Modules\DriverHub\Http\Controllers\Web\DriverManagementController;
 use App\Modules\DriverHub\Http\Controllers\Web\HelpController;
 use App\Modules\DriverHub\Http\Controllers\Web\MasterLonglatController;
 use App\Modules\DriverHub\Http\Controllers\Web\MasterRouteController;
+use App\Modules\DriverHub\Http\Controllers\Web\RitaseReportController;
+use App\Modules\DriverHub\Http\Controllers\Web\DriverPerformanceController;
+use App\Modules\DriverHub\Http\Controllers\Web\RouteOverrideHistoryController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('driver-hub')
@@ -58,6 +61,10 @@ Route::prefix('driver-hub')
             // JSON endpoint untuk polling jumlah antrean BBM yang pending
             Route::get('dashboard/bbm-pending-count', [DispatcherDashboardController::class, 'pendingBbmCount'])
                 ->name('dashboard.bbm.pending-count');
+
+            // JSON endpoint untuk polling alert window SPK yang belum di-import
+            Route::get('dashboard/window-alerts', [DispatcherDashboardController::class, 'windowAlerts'])
+                ->name('dashboard.window-alerts');
 
             // Daftar SPK (semua / filter status)
             Route::get('trips', [DispatcherTripController::class, 'index'])
@@ -175,6 +182,25 @@ Route::prefix('driver-hub')
             // ===== Profil & Keamanan =====
             Route::get('profile/password',                [\App\Modules\DriverHub\Http\Controllers\Web\ProfileController::class, 'editPassword'])->name('profile.password.edit');
             Route::put('profile/password',                [\App\Modules\DriverHub\Http\Controllers\Web\ProfileController::class, 'updatePassword'])->name('profile.password.update');
+
+            // ===== Laporan Ritase =====
+            Route::get('laporan/ritase',        [RitaseReportController::class, 'index'])->name('laporan.ritase.index');
+            Route::get('laporan/ritase/export', [RitaseReportController::class, 'export'])->name('laporan.ritase.export');
+
+            // ===== Laporan Performa Driver =====
+            Route::get('laporan/driver-performance', [DriverPerformanceController::class, 'index'])->name('laporan.driver-performance.index');
+
+            // ===== Riwayat & Approval Override Rute =====
+            Route::get('route-overrides',                              [RouteOverrideHistoryController::class, 'index'])->name('route-overrides.index');
+            Route::post('route-overrides/{id}/approve',                [RouteOverrideHistoryController::class, 'approve'])->whereNumber('id')->name('route-overrides.approve');
+            Route::post('route-overrides/{id}/reject',                 [RouteOverrideHistoryController::class, 'reject'])->whereNumber('id')->name('route-overrides.reject');
+            Route::post('route-overrides/{id}/spv-review',             [RouteOverrideHistoryController::class, 'markSpvReviewed'])->whereNumber('id')->name('route-overrides.spv-review');
+
+            // ===== Water Tanker Ritase =====
+            Route::get('water-tanker/dashboard', [\App\Modules\DriverHub\Http\Controllers\Web\WaterTankerDashboardController::class, 'index'])
+                ->name('watertanker.dashboard');
+            Route::get('water-tanker/manifest/{vehicleCode}', [\App\Modules\DriverHub\Http\Controllers\Web\WaterTankerDashboardController::class, 'printManifest'])
+                ->name('watertanker.manifest');
 
             // ===== Audit Logs (Read-only) =====
             Route::get('audit-logs',                      [AuditLogController::class, 'index'])->name('audit-logs.index');

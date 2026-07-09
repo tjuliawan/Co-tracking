@@ -96,14 +96,12 @@
         </label>
         <label class="block">
             <span class="text-xs text-ink-500 uppercase tracking-wide">Driver</span>
-            <select name="driver_id" class="mt-1 w-full px-3 py-2 rounded-lg border border-ink-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
-                <option value="">— Semua driver —</option>
-                @foreach ($driverList as $drv)
-                    <option value="{{ $drv->id }}" @selected((string) $filters['driver_id'] === (string) $drv->id)>
-                        {{ $drv->display_name }}
-                    </option>
-                @endforeach
-            </select>
+            <div class="mt-1">
+                @include('driver_hub::dispatcher.partials.driver-combobox', [
+                    'drivers'          => $driverList,
+                    'selectedDriverId' => $filters['driver_id'] ?? '',
+                ])
+            </div>
         </label>
         <div class="flex gap-2">
             <button type="submit" class="flex-1 px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium">
@@ -205,7 +203,7 @@
                                 <div class="text-[11px] text-ink-400 font-mono">DN {{ $spk->drv_tr_dn_finalcode }}</div>
                             @endif
                             <div class="text-[11px] text-ink-400">
-                                {{ optional($spk->drv_spk_date)->format('d M Y H:i') }}
+                                {{ optional($spk->rec_datecreated)->format('d M Y H:i') }}
                             </div>
                         </td>
                         <td class="px-3 py-2">

@@ -1,7 +1,10 @@
 {{-- Sidebar partial — dipakai layout dispatcher untuk desktop & mobile drawer.
      Bereaksi terhadap state Alpine `collapsed` dari parent (body).
      Saat collapsed, label & section heading disembunyikan, ikon dipusatkan. --}}
-@php $me = \Illuminate\Support\Facades\Auth::guard('drvhub_web')->user(); @endphp
+@php
+    $me = \Illuminate\Support\Facades\Auth::guard('drvhub_web')->user();
+    $pendingOverrideCount = \App\Modules\DriverHub\Models\SpkRouteOverride::where('drv_override_status', 'pending')->count();
+@endphp
 <div class="px-5 py-6 border-b border-white/10 relative overflow-hidden" :class="collapsed && 'px-3'">
     <!-- decorative glow behind logo -->
     <div class="absolute -top-10 -left-10 w-24 h-24 rounded-full bg-brand-500/20 blur-xl pointer-events-none"></div>
@@ -31,6 +34,17 @@
        :class="collapsed && 'justify-center px-2'">
         <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
         <span x-show="!collapsed" x-cloak>Daftar SPK</span>
+        <span x-show="!collapsed" x-cloak
+              x-data="{ count: 0 }"
+              x-init="
+                  const refresh = () => fetch('{{ route('driver-hub.web.dashboard.bbm.pending-count') }}').then(r => r.json()).then(d => { count = d.count ?? 0 }).catch(() => {});
+                  refresh();
+                  setInterval(refresh, 30000);
+              "
+              x-show="!collapsed && count > 0"
+              x-text="count > 9 ? '9+' : count"
+              class="ml-auto text-[10px] font-bold bg-rose-500 text-white px-1.5 py-0.5 rounded-full min-w-[18px] text-center leading-none">
+        </span>
     </a>
     <a href="{{ route('driver-hub.web.dashboard.tracking') }}"
        title="Tracking Durasi"
@@ -39,12 +53,46 @@
         <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
         <span x-show="!collapsed" x-cloak>Tracking Durasi</span>
     </a>
+    <a href="{{ route('driver-hub.web.watertanker.dashboard') }}"
+       title="Dashboard WT"
+       class="nav-link {{ $current === 'driver-hub.web.watertanker.dashboard' ? 'active' : '' }}"
+       :class="collapsed && 'justify-center px-2'">
+        <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
+        <span x-show="!collapsed" x-cloak>Dashboard WT</span>
+    </a>
     <a href="{{ route('driver-hub.web.trips.rcm.browse') }}"
        title="Import SPK dari RCM"
        class="nav-link {{ in_array($current, ['driver-hub.web.trips.rcm.browse', 'driver-hub.web.trips.rcm.import.form']) ? 'active' : '' }}"
        :class="collapsed && 'justify-center px-2'">
         <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
         <span x-show="!collapsed" x-cloak>Import SPK dari RCM</span>
+    </a>
+    <a href="{{ route('driver-hub.web.laporan.ritase.index') }}"
+       title="Laporan Ritase"
+       class="nav-link {{ str_starts_with($current, 'driver-hub.web.laporan.ritase') ? 'active' : '' }}"
+       :class="collapsed && 'justify-center px-2'">
+        <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+        <span x-show="!collapsed" x-cloak>Laporan Ritase</span>
+    </a>
+    <a href="{{ route('driver-hub.web.laporan.driver-performance.index') }}"
+       title="Performa Driver"
+       class="nav-link {{ str_starts_with($current, 'driver-hub.web.laporan.driver-performance') ? 'active' : '' }}"
+       :class="collapsed && 'justify-center px-2'">
+        <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+        <span x-show="!collapsed" x-cloak>Performa Driver</span>
+    </a>
+    <a href="{{ route('driver-hub.web.route-overrides.index') }}"
+       title="Riwayat Override Rute"
+       class="nav-link {{ str_starts_with($current, 'driver-hub.web.route-overrides') ? 'active' : '' }}"
+       :class="collapsed && 'justify-center px-2'">
+        <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+        <span x-show="!collapsed" x-cloak>Riwayat Override Rute</span>
+        @if ($pendingOverrideCount > 0)
+            <span x-show="!collapsed" x-cloak
+                  class="ml-auto text-[10px] font-bold bg-amber-500 text-white px-1.5 py-0.5 rounded-full min-w-[18px] text-center leading-none">
+                {{ $pendingOverrideCount > 9 ? '9+' : $pendingOverrideCount }}
+            </span>
+        @endif
     </a>
 
     <p class="px-3 pt-5 pb-1 text-[10px] uppercase tracking-wider text-ink-500 font-semibold" x-show="!collapsed" x-cloak>Master Data</p>

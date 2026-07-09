@@ -70,16 +70,18 @@ class ImportSpkFromRcmService
         $pool   = $this->assertPool($data['pool_dest_code']);
         $route  = $this->resolveRoute($rcmRow);
 
-        // Resolve from/dest. Prefer explicit; fallback to route points.
-        $fromCode = $data['from_dest_code'] ?? $this->pointDestCode($route, 2);
-        $destCode = $data['dest_code']      ?? $this->pointDestCode($route, 3);
+        // Resolve from/dest. Prefer explicit; fallback ke route point.
+        // Rute dinamis: tipe codedesc TIDAK dipaksa — PABRIK/DEPO/TUJUAN semua valid.
+        // dest boleh null (water tanker tanpa titik bongkar formal, atau rute kembali ke asal).
+        $fromCode = !empty($data['from_dest_code']) ? $data['from_dest_code'] : $this->pointDestCode($route, 2);
+        $destCode = !empty($data['dest_code'])      ? $data['dest_code']      : $this->pointDestCode($route, 3);
 
-        $from = $this->assertLonglat($fromCode, 'PABRIK', 'from_dest_code', 'Titik asal');
-        $dest = $this->assertLonglat($destCode, 'DEPO',  'dest_code',      'Titik tujuan');
+        $from = $this->resolveLonglat($fromCode, 'from_dest_code', 'Titik asal');
+        $dest = $this->resolveLonglat($destCode, 'dest_code',      'Titik tujuan');
 
-        if ($from->drv_code_longlat === $dest->drv_code_longlat) {
+        if ($from && $dest && $from->drv_code_longlat === $dest->drv_code_longlat) {
             throw ValidationException::withMessages([
-                'dest_code' => 'Tujuan tidak boleh sama dengan titik asal.',
+                'dest_code' => 'Titik tujuan tidak boleh sama dengan titik asal.',
             ]);
         }
 
@@ -109,12 +111,13 @@ class ImportSpkFromRcmService
 
             $spk = Spk::create(array_merge([
                 'drv_spk_code'        => $rcmRow->kporderdn_spk,
+                'drv_co_code'         => $rcmRow->kporderdn_cocode ?? null,
                 'drv_spk_date'        => $spkDate ? Carbon::parse($spkDate) : now(),
                 'drv_date_start'      => null,
                 'drv_date_end'        => null,
                 'drv_driver_id'       => $driver->id,
-                'drv_from_code'       => $from->drv_code_longlat,
-                'drv_dest_code'       => $dest->drv_code_longlat,
+                'drv_from_code'       => $from?->drv_code_longlat,
+                'drv_dest_code'       => $dest?->drv_code_longlat,
                 'drv_route_vhcl_code' => $route?->route_vhcl_code,
                 'drv_km_start'        => null,
                 'drv_km_end'          => null,
@@ -277,17 +280,36 @@ class ImportSpkFromRcmService
         $pool = Longlat::query()->where('drv_code_longlat', $poolDestCode)->first();
         if (! $pool) {
             throw ValidationException::withMessages([
-                'pool_dest_code' => 'Pool tidak ditemukan di drv_tr_longlat.',
+                'pool_dest_code' => 'Titik scan awal/akhir tidak ditemukan di drv_tr_longlat.',
             ]);
         }
-        if (strtoupper((string) $pool->drv_codedesc) !== 'POOL') {
+        if (empty($pool->drv_latitude) || empty($pool->drv_longitude)) {
             throw ValidationException::withMessages([
-                'pool_dest_code' => 'Titik yang dipilih bukan POOL.',
+                'pool_dest_code' => 'Titik "' . $pool->drv_name . '" belum memiliki koordinat GPS.',
             ]);
         }
         return $pool;
     }
 
+    /**
+     * Cari longlat tanpa membatasi codedesc. Kembalikan null jika code kosong.
+     * Dipakai untuk rute dinamis: PABRIK, DEPO, TUJUAN, semua diterima.
+     */
+    private function resolveLonglat(?string $code, string $field, string $label): ?Longlat
+    {
+        if (empty($code)) {
+            return null;
+        }
+        $point = Longlat::query()->where('drv_code_longlat', $code)->first();
+        if (! $point) {
+            throw ValidationException::withMessages([
+                $field => $label . ' "' . $code . '" tidak ditemukan di drv_tr_longlat.',
+            ]);
+        }
+        return $point;
+    }
+
+    /** @deprecated Dipertahankan untuk kompatibilitas; rute baru pakai resolveLonglat(). */
     private function assertLonglat(?string $code, string $expectedKind, string $field, string $label): Longlat
     {
         if (! $code) {
@@ -348,6 +370,7 @@ class ImportSpkFromRcmService
         );
 
         return [
+            'drv_co_code'          => $rcmRow->kporderdn_cocode ?? null,
             'drv_tr_dn_finalcode'  => $dnCode !== '' ? $dnCode : null,
             'drv_dn_date'          => $dnDate ? Carbon::parse($dnDate) : null,
             'drv_rcm_drv_id'       => $rcmDrv !== '' ? $rcmDrv : ($driver?->rcm_drv_id),

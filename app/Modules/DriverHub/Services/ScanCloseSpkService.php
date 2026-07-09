@@ -43,96 +43,118 @@ class ScanCloseSpkService
             ]);
         }
 
-        $meta = SpkMeta::query()
-            ->where('drv_qr_token', $qr)
-            ->with([
-                'pool', 'spk.events',
-                'spk.route.point1', 'spk.route.point2', 'spk.route.point3',
-                'spk.route.point4', 'spk.route.point5', 'spk.route.point6',
-                'spk.routeOverrides.newPoint',
-            ])
-            ->first();
+        return DB::transaction(function () use ($qr, $driver, $data) {
+            $meta = SpkMeta::query()
+                ->where('drv_qr_token', $qr)
+                ->with(['pool'])
+                ->first();
 
-        if (! $meta || ! $meta->spk) {
-            throw ValidationException::withMessages([
-                'qr_token' => 'SPK tidak ditemukan untuk QR yang diberikan.',
-            ]);
-        }
-
-        $spk = $meta->spk;
-
-        if ((int) $spk->drv_driver_id !== (int) $driver->id) {
-            throw ValidationException::withMessages([
-                'qr_token' => 'SPK ini bukan milik Anda.',
-            ])->status(403);
-        }
-
-        if ($spk->drv_status !== Spk::STATUS_IN_PROGRESS) {
-            throw ValidationException::withMessages([
-                'qr_token' => "Status SPK saat ini '{$spk->drv_status}', tidak bisa di-scan-close.",
-            ])->status(422);
-        }
-
-        // Cabang C (SPBU setelah DEPO): urutan akhir adalah ... unloaded → arrived_spbu → left_spbu
-        // Cabang A/B (tanpa SPBU, atau SPBU sebelum DEPO): urutan akhir adalah ... arrived_depo → unloaded
-        $spbuAfterDepo   = $spk->routeSpbuAfterDepo();
-        $validLastEvent  = $spbuAfterDepo ? 'left_spbu' : 'unloaded';
-
-        $lastEvent = $spk->events->sortByDesc('rec_datecreated')->first();
-        if (! $lastEvent || $lastEvent->drv_event !== $validLastEvent) {
-            $msg = $spbuAfterDepo
-                ? 'Event terakhir bukan "left_spbu". Selesaikan pengisian BBM di SPBU dulu.'
-                : 'Event terakhir bukan "unloaded". Selesaikan bongkar di depo dulu.';
-            throw ValidationException::withMessages(['qr_token' => $msg])->status(422);
-        }
-
-        // Prereq lock: tanda_terima_no + ≥1 foto bukti wajib ada di event 'unloaded'.
-        // Pada cabang C, $lastEvent adalah 'left_spbu' — cari event 'unloaded' secara eksplisit.
-        $unloadedEvent = $spbuAfterDepo
-            ? $spk->events->sortByDesc('rec_datecreated')->firstWhere('drv_event', 'unloaded')
-            : $lastEvent;
-
-        if ($unloadedEvent) {
-            if (empty($unloadedEvent->drv_tanda_terima_no)) {
+            if (! $meta) {
                 throw ValidationException::withMessages([
-                    'qr_token' => 'Nomor tanda terima belum diisi pada event "unloaded".',
+                    'qr_token' => 'SPK tidak ditemukan untuk QR yang diberikan.',
+                ]);
+            }
+
+            $spk = Spk::query()->lockForUpdate()->with([
+                    'events', 'fromLonglat', 'destLonglat',
+                    'route.point1', 'route.point2', 'route.point3',
+                    'route.point4', 'route.point5', 'route.point6',
+                    'routeOverrides.newPoint',
+                ])->where('drv_spk_code', $meta->drv_spk_code)->first();
+
+            if (! $spk) {
+                throw ValidationException::withMessages([
+                    'qr_token' => 'Data SPK utama tidak ditemukan.',
+                ]);
+            }
+
+            if ((int) $spk->drv_driver_id !== (int) $driver->id) {
+                throw ValidationException::withMessages([
+                    'qr_token' => 'SPK ini bukan milik Anda.',
+                ])->status(403);
+            }
+
+            if ($spk->drv_status !== Spk::STATUS_IN_PROGRESS) {
+                throw ValidationException::withMessages([
+                    'qr_token' => "Status SPK saat ini '{$spk->drv_status}', tidak bisa di-scan-close.",
                 ])->status(422);
             }
-            $hasPhoto = $unloadedEvent->proofs()->where('drv_type', 'photo')->exists();
-            if (! $hasPhoto) {
+
+            // Tentukan event terakhir yang sah sebelum scan_close.
+            //
+            //   Cabang C (SPBU setelah DEPO): ... unloaded → arrived_spbu → left_spbu
+            //   Cabang A/B (tanpa SPBU / SPBU sebelum DEPO): ... arrived_depo → unloaded
+            //   Rute tanpa tujuan (mis. water tanker kembali ke titik asal):
+            //     scan_open → loaded → [kembali] → scan_close   (last = loaded)
+            $spbuAfterDepo  = $spk->routeSpbuAfterDepo();
+            $hasDest        = !empty($spk->drv_dest_code);
+
+            if ($spbuAfterDepo) {
+                $validLastEvent = 'left_spbu';
+            } elseif ($hasDest) {
+                $validLastEvent = 'unloaded';
+            } else {
+                // Rute tanpa titik tujuan: driver muat di asal lalu langsung kembali.
+                $validLastEvent = 'loaded';
+            }
+
+            $lastEvent = $spk->events->sortByDesc('rec_datecreated')->first();
+            if (! $lastEvent || $lastEvent->drv_event !== $validLastEvent) {
+                $msg = match ($validLastEvent) {
+                    'left_spbu' => 'Event terakhir bukan "left_spbu". Selesaikan pengisian BBM di SPBU dulu.',
+                    'unloaded'  => 'Event terakhir bukan "unloaded". Selesaikan bongkar di tujuan dulu.',
+                    default     => 'Event terakhir bukan "loaded". Selesaikan proses muat terlebih dahulu.',
+                };
+                throw ValidationException::withMessages(['qr_token' => $msg])->status(422);
+            }
+
+            // Prereq lock: tanda_terima_no + ≥1 foto bukti wajib ada di event 'unloaded'
+            // (hanya bila SPK punya tujuan pengiriman). Rute tanpa tujuan tidak memerlukan ini.
+            if ($hasDest) {
+                $unloadedEvent = $spbuAfterDepo
+                    ? $spk->events->sortByDesc('rec_datecreated')->firstWhere('drv_event', 'unloaded')
+                    : $lastEvent;
+
+                if ($unloadedEvent) {
+                    if (empty($unloadedEvent->drv_tanda_terima_no)) {
+                        throw ValidationException::withMessages([
+                            'qr_token' => 'Nomor tanda terima belum diisi pada event "unloaded".',
+                        ])->status(422);
+                    }
+                    $hasPhoto = $unloadedEvent->proofs()->where('drv_type', 'photo')->exists();
+                    if (! $hasPhoto) {
+                        throw ValidationException::withMessages([
+                            'qr_token' => 'Foto bukti pada event "unloaded" belum diunggah.',
+                        ])->status(422);
+                    }
+                }
+            }
+
+            $longlat = $meta->pool;
+            if (! $longlat) {
                 throw ValidationException::withMessages([
-                    'qr_token' => 'Foto bukti pada event "unloaded" belum diunggah.',
+                    'pool' => 'Pool tidak memiliki koordinat di drv_tr_longlat.',
                 ])->status(422);
             }
-        }
 
-        $longlat = $meta->pool;
-        if (! $longlat) {
-            throw ValidationException::withMessages([
-                'pool' => 'Pool tidak memiliki koordinat di drv_tr_longlat.',
-            ])->status(422);
-        }
+            $distance = $this->haversineMeters(
+                (float) $longlat->drv_latitude,
+                (float) $longlat->drv_longitude,
+                (float) $data['latitude'],
+                (float) $data['longitude'],
+            );
 
-        $distance = $this->haversineMeters(
-            (float) $longlat->drv_latitude,
-            (float) $longlat->drv_longitude,
-            (float) $data['latitude'],
-            (float) $data['longitude'],
-        );
+            if (config('driverhub.enforce_geofence', true) && $distance > self::POOL_RADIUS_METERS) {
+                throw ValidationException::withMessages([
+                    'location' => sprintf(
+                        'Anda %.1f meter dari pool. Maksimal %d meter.',
+                        $distance,
+                        (int) self::POOL_RADIUS_METERS,
+                    ),
+                ])->status(422);
+            }
 
-        if (config('driverhub.enforce_geofence', true) && $distance > self::POOL_RADIUS_METERS) {
-            throw ValidationException::withMessages([
-                'location' => sprintf(
-                    'Anda %.1f meter dari pool. Maksimal %d meter.',
-                    $distance,
-                    (int) self::POOL_RADIUS_METERS,
-                ),
-            ])->status(422);
-        }
-
-        $actor = (string) $driver->usr_loginname;
-
-        DB::transaction(function () use ($spk, $meta, $data, $distance, $actor) {
+            $actor = (string) $driver->usr_loginname;
             $now = now();
 
             $spk->drv_status           = Spk::STATUS_CLOSED;
@@ -159,32 +181,33 @@ class ScanCloseSpkService
                 'rec_areacode'        => (string) $spk->rec_areacode,
                 'rec_comcode'         => (string) $spk->rec_comcode,
             ]);
+
+            // Update status CO Tracking di RCM (cross-DB, di dalam block transaksi namun effect-nya langsung)
+            // Jika RCM tidak bisa di-reach, scan_close tetap dianggap sukses —
+            // dispatcher dapat update manual, atau job scheduler dapat retry.
+            try {
+                DB::connection('rcm')
+                    ->table('tr_kp_order_DN')
+                    ->where('kporderdn_spk', $spk->drv_spk_code)
+                    ->update(['status_co_tracking' => 1]);
+            } catch (\Throwable $e) {
+                Log::warning(
+                    "[ScanCloseSpkService] Gagal update status_co_tracking RCM " .
+                    "untuk SPK {$spk->drv_spk_code}: " . $e->getMessage()
+                );
+            }
+
+            return [
+                'spk'        => $spk->fresh([
+                    'driver', 'items', 'meta.pool', 'events', 'fromLonglat', 'destLonglat',
+                    'route.point1', 'route.point2', 'route.point3',
+                    'route.point4', 'route.point5', 'route.point6',
+                    'routeOverrides.newPoint',
+                ]),
+                'distance_m' => $distance,
+            ];
         });
 
-        // Update status CO Tracking di RCM (cross-DB, di luar transaction utama).
-        // Jika RCM tidak bisa di-reach, scan_close tetap dianggap sukses —
-        // dispatcher dapat update manual, atau job scheduler dapat retry.
-        try {
-            DB::connection('rcm')
-                ->table('tr_kp_order_DN')
-                ->where('kporderdn_spk', $spk->drv_spk_code)
-                ->update(['status_co_tracking' => 1]);
-        } catch (\Throwable $e) {
-            Log::warning(
-                "[ScanCloseSpkService] Gagal update status_co_tracking RCM " .
-                "untuk SPK {$spk->drv_spk_code}: " . $e->getMessage()
-            );
-        }
-
-        return [
-            'spk'        => $spk->fresh([
-                'driver', 'items', 'meta.pool', 'events',
-                'route.point1', 'route.point2', 'route.point3',
-                'route.point4', 'route.point5', 'route.point6',
-                'routeOverrides.newPoint',
-            ]),
-            'distance_m' => $distance,
-        ];
     }
 
     private function haversineMeters(float $lat1, float $lng1, float $lat2, float $lng2): float

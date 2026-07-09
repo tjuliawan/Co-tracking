@@ -17,39 +17,79 @@
 @section('content')
 @php
     $statusLabels = [
-        'assigned' => 'Diterbitkan', 'departed' => 'Berangkat',
-        'arrived_pabrik' => 'Sampai Pabrik', 'loaded' => 'Selesai Muat',
-        'arrived_depo' => 'Sampai Depo', 'unloaded' => 'Selesai Bongkar',
-        'done' => 'Selesai', 'cancelled' => 'Dibatalkan',
+        'issued'      => 'Diterbitkan',
+        'accepted'    => 'Diterima',
+        'in_progress' => 'Berjalan',
+        'closed'      => 'Selesai',
+        'expired'     => 'Kedaluwarsa',
+        'cancelled'   => 'Dibatalkan',
     ];
+    $rowBg = [
+        'issued'      => '',
+        'accepted'    => 'bg-blue-50/40',
+        'in_progress' => 'bg-amber-50/50',
+        'closed'      => 'bg-emerald-50/40',
+        'expired'     => 'bg-rose-50/30',
+        'cancelled'   => 'bg-ink-50',
+    ];
+    $hasFilter = $status || $areaCode || $driverId || $dateFrom || $dateTo || $q;
 @endphp
 <div class="bg-white rounded-2xl border border-ink-200 shadow-card overflow-hidden">
     {{-- Filter bar --}}
-    <form method="GET" class="p-4 sm:p-5 border-b border-ink-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-stretch">
-        <div class="relative sm:col-span-2 lg:col-span-5">
-            <svg class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z"/></svg>
-            <input type="text" name="q" value="{{ $q }}" placeholder="Cari kode SPK atau nomor DN…" class="w-full text-sm pl-9 pr-3 py-2">
+    <form method="GET" class="p-4 sm:p-5 border-b border-ink-200 space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-stretch">
+            <div class="relative sm:col-span-2 lg:col-span-4">
+                <svg class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z"/></svg>
+                <input type="text" name="q" value="{{ $q }}" placeholder="Kode SPK, DN, atau nama driver…" class="w-full text-sm pl-9 pr-3 py-2">
+            </div>
+
+            <select name="status" class="text-sm lg:col-span-2 py-2">
+                <option value="">Semua status</option>
+                @foreach ($statuses as $s)
+                    <option value="{{ $s }}" @selected($status === $s)>{{ $statusLabels[$s] ?? $s }}</option>
+                @endforeach
+            </select>
+
+            @include('driver_hub::dispatcher.partials.driver-combobox', [
+                'drivers'          => $drivers,
+                'selectedDriverId' => $driverId,
+                'wrapperClass'     => 'lg:col-span-3',
+            ])
+
+            <select name="area_code" class="text-sm lg:col-span-2 py-2">
+                <option value="">Semua area</option>
+                @foreach ($areas as $a)
+                    <option value="{{ $a->rec_areacode }}" @selected($areaCode === $a->rec_areacode)>{{ $a->rec_areacode }} — {{ $a->rec_comcode }}</option>
+                @endforeach
+            </select>
+
+            <button type="submit" class="bg-ink-900 hover:bg-ink-800 text-white px-4 py-2 rounded-lg text-sm font-medium lg:col-span-1">Cari</button>
         </div>
 
-        <select name="status" class="text-sm lg:col-span-3 py-2">
-            <option value="">Semua status</option>
-            @foreach ($statuses as $s)
-                <option value="{{ $s }}" @selected($status === $s)>{{ $statusLabels[$s] ?? $s }}</option>
-            @endforeach
-        </select>
-
-        <select name="area_code" class="text-sm lg:col-span-2 py-2">
-            <option value="">Semua area</option>
-            @foreach ($areas as $a)
-                <option value="{{ $a->rec_areacode }}" @selected($areaCode === $a->rec_areacode)>{{ $a->rec_areacode }} — {{ $a->rec_comcode }}</option>
-            @endforeach
-        </select>
-
-        <div class="flex gap-2 lg:col-span-2">
-            <button class="bg-ink-900 hover:bg-ink-800 text-white px-4 py-2 rounded-lg text-sm flex-1 font-medium">Cari</button>
-            <a href="{{ route('driver-hub.web.trips.index') }}" class="border border-ink-200 hover:bg-ink-50 px-3 py-2 rounded-lg text-sm">Reset</a>
+        <div class="flex flex-wrap items-center gap-3">
+            <div class="flex items-center gap-2">
+                <label class="text-xs text-ink-500 whitespace-nowrap">Dari</label>
+                <input type="date" name="date_from" value="{{ $dateFrom }}" class="text-sm py-1.5 px-3 rounded-lg border border-ink-200 focus:border-brand-400 focus:ring-2 focus:ring-brand-100 outline-none">
+            </div>
+            <div class="flex items-center gap-2">
+                <label class="text-xs text-ink-500 whitespace-nowrap">Sampai</label>
+                <input type="date" name="date_to" value="{{ $dateTo }}" class="text-sm py-1.5 px-3 rounded-lg border border-ink-200 focus:border-brand-400 focus:ring-2 focus:ring-brand-100 outline-none">
+            </div>
+            @if ($hasFilter)
+                <a href="{{ route('driver-hub.web.trips.index') }}" class="inline-flex items-center gap-1 border border-rose-200 text-rose-600 hover:bg-rose-50 px-3 py-1.5 rounded-lg text-sm">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                    Reset filter
+                </a>
+            @endif
         </div>
     </form>
+
+    @if ($hasFilter)
+        <div class="px-5 py-2 bg-brand-50 border-b border-brand-100 flex items-center gap-2">
+            <svg class="w-3.5 h-3.5 text-brand-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/></svg>
+            <span class="text-xs text-brand-700 font-medium">{{ number_format($spks->total()) }} SPK ditemukan</span>
+        </div>
+    @endif
 
     @if ($spks->isEmpty())
         <div class="p-12 sm:p-16 text-center">
@@ -76,7 +116,7 @@
                 </thead>
                 <tbody>
                 @foreach ($spks as $spk)
-                    <tr class="border-t border-ink-100 hover:bg-ink-50/60 transition">
+                    <tr class="border-t border-ink-100 hover:brightness-95 transition {{ $rowBg[$spk->drv_status] ?? '' }}">
                         <td class="px-5 py-3 align-top">
                             <p class="font-mono font-semibold text-ink-900">{{ $spk->drv_spk_code }}</p>
                             @if ($spk->drv_tr_dn_finalcode)
@@ -105,8 +145,8 @@
                             </p>
                         </td>
                         <td class="px-5 py-3 text-ink-600 whitespace-nowrap align-top">
-                            {{ $spk->drv_spk_date?->format('d M Y') }}
-                            <div class="text-xs text-ink-500">{{ $spk->drv_spk_date?->format('H:i') }}</div>
+                            {{ $spk->rec_datecreated?->format('d M Y') }}
+                            <div class="text-xs text-ink-500">{{ $spk->rec_datecreated?->format('H:i') }}</div>
                         </td>
                         <td class="px-5 py-3 align-top">
                             @include('driver_hub::dispatcher.partials.status-badge', ['status' => $spk->drv_status])
@@ -158,7 +198,7 @@
                             <p class="flex items-center gap-1.5"><span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500"></span>{{ $spk->fromLonglat?->drv_name ?: $spk->drv_from_code }}</p>
                             <p class="flex items-center gap-1.5"><span class="inline-block w-1.5 h-1.5 rounded-full bg-rose-500"></span>{{ $spk->destLonglat?->drv_name ?: $spk->drv_dest_code }}</p>
                         </div>
-                        <p class="mt-2 text-[11px] text-ink-500">{{ $spk->drv_spk_date?->format('d M Y H:i') }}</p>
+                        <p class="mt-2 text-[11px] text-ink-500">{{ $spk->rec_datecreated?->format('d M Y H:i') }}</p>
                     </a>
                 </li>
             @endforeach

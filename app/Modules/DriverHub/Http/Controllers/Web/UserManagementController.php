@@ -83,7 +83,11 @@ class UserManagementController extends Controller
         }
 
         $newStatus = $user->rec_status ? 0 : 1;
-        $user->forceFill(['rec_status' => $newStatus])->save();
+        $updateData = ['rec_status' => $newStatus];
+        if ($newStatus === 0) {
+            $updateData['auth_token'] = null;
+        }
+        $user->forceFill($updateData)->save();
 
         $statusText = $newStatus ? 'diaktifkan' : 'dinonaktifkan (pending)';
         return redirect()->back()->with('success', "Akun {$user->usr_loginname} berhasil {$statusText}.");

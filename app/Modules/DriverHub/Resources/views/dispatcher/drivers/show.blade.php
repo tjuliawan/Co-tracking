@@ -306,8 +306,8 @@
                             </div>
                         </td>
                         <td class="px-6 py-4">
-                            <div class="text-sm font-medium text-ink-900">{{ $spk->drv_spk_date?->format('d M Y') }}</div>
-                            <div class="text-xs text-ink-500 mt-0.5">{{ $spk->drv_spk_date?->format('H:i') }} WIB</div>
+                            <div class="text-sm font-medium text-ink-900">{{ $spk->rec_datecreated?->format('d M Y') }}</div>
+                            <div class="text-xs text-ink-500 mt-0.5">{{ $spk->rec_datecreated?->format('H:i') }} WIB</div>
                         </td>
                         <td class="px-6 py-4">
                             @include('driver_hub::dispatcher.partials.status-badge', ['status' => $spk->drv_status])

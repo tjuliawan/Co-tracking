@@ -169,6 +169,10 @@ class SpkResource extends JsonResource
             'suggested_driver_id'     => $m->drv_suggested_driver_id,
             'suggested_vehicle_code'  => $m->drv_suggested_vehicle_code,
             'pool'                    => $this->presentLonglat($m->relationLoaded('pool') ? $m->pool : $m->pool),
+            // true = titik scan awal sama dengan titik muat (mis. rute water tanker PABRIK→PABRIK).
+            // Android pakai ini untuk skip step 'arrived_pabrik' karena driver sudah di sana.
+            'scan_point_is_origin'    => !empty($m->drv_pool_dest_code)
+                                            && $m->drv_pool_dest_code === $this->drv_from_code,
             'accepted_at'             => optional($m->drv_accepted_at)->toIso8601String(),
             'accept_lat'              => $m->drv_accept_lat !== null ? (float) $m->drv_accept_lat : null,
             'accept_lng'              => $m->drv_accept_lng !== null ? (float) $m->drv_accept_lng : null,

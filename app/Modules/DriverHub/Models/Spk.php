@@ -31,7 +31,7 @@ class Spk extends Model
     const UPDATED_AT = 'rec_dateupdated';
 
     protected $fillable = [
-        'drv_spk_code', 'drv_tr_dn_finalcode',
+        'drv_spk_code', 'drv_co_code', 'drv_tr_dn_finalcode',
         'drv_spk_date', 'drv_dn_date', 'drv_date_start', 'drv_date_end',
         'drv_driver_id', 'drv_rcm_drv_id', 'drv_helper_code',
         'drv_vehicle_code', 'drv_typetruck', 'drv_subtypetruck',
@@ -174,22 +174,36 @@ class Spk extends Model
     }
 
     /**
-     * True jika titik SPBU muncul SETELAH titik DEPO dalam urutan route efektif.
-     * Mis. rute POOL→PABRIK→DEPO→SPBU→POOL: driver bongkar dulu, baru isi BBM.
-     * False jika SPBU sebelum DEPO, atau tidak ada SPBU sama sekali.
+     * True jika titik SPBU muncul SETELAH titik tujuan dalam urutan route efektif.
+     *
+     * Posisi tujuan ditentukan dari drv_dest_code (bukan codedesc DEPO), sehingga
+     * berlaku untuk semua tipe tujuan: DEPO maupun PABRIK (rute water tanker).
+     *
+     * Contoh Branch C: POOL→PABRIK→DEPO→SPBU→POOL  (SPBU posisi 4, tujuan posisi 3 → true)
+     * Contoh Branch B: POOL→PABRIK→SPBU→DEPO→POOL  (SPBU posisi 3, tujuan posisi 4 → false)
+     * Contoh WT     : PABRIK_A→PABRIK_B→SPBU→PABRIK_A (SPBU posisi 3, tujuan posisi 2 → true)
      */
     public function routeSpbuAfterDepo(): bool
     {
         $spbuPos = null;
-        $depoPos = null;
-        foreach ($this->effectiveRoutePoints() as $i => $p) {
+        $destPos = null;
+        
+        // Kita gunakan rute asli (sebelum override) untuk menentukan struktur urutan.
+        // Karena drv_dest_code (Tujuan asli) mungkin sudah di-override di effective route,
+        // sehingga tidak akan cocok jika kita cari di effectiveRoutePoints().
+        foreach ([1, 2, 3, 4, 5, 6] as $i) {
+            $p = $this->route->{'point' . $i} ?? null;
+            if (!$p) continue;
+
             if ($spbuPos === null && $p->isFuelStop()) {
                 $spbuPos = $i;
             }
-            if ($depoPos === null && $p->drv_codedesc === Longlat::CODEDESC_DEPO) {
-                $depoPos = $i;
+            // Posisi tujuan: cari titik yang cocok dengan drv_dest_code asli
+            if ($destPos === null && !empty($this->drv_dest_code) && $p->drv_code_longlat === $this->drv_dest_code) {
+                $destPos = $i;
             }
         }
-        return $spbuPos !== null && $depoPos !== null && $spbuPos > $depoPos;
+        
+        return $spbuPos !== null && $destPos !== null && $spbuPos > $destPos;
     }
 }

@@ -42,10 +42,16 @@ class DispatcherTripController extends Controller
     {
         $status   = (string) $request->query('status', '');
         $areaCode = (string) $request->query('area_code', '');
+        $driverId = (string) $request->query('driver_id', '');
+        $dateFrom = trim((string) $request->query('date_from', ''));
+        $dateTo   = trim((string) $request->query('date_to', ''));
         $q        = trim((string) $request->query('q', ''));
 
         $query = Spk::query()
             ->with(['driver', 'fromLonglat', 'destLonglat'])
+            ->where(function($q) {
+                $q->whereNull('drv_co_code')->orWhere('drv_co_code', 'not like', 'WT-%');
+            })
             ->orderByDesc('drv_spk_date');
 
         if ($status !== '') {
@@ -54,26 +60,48 @@ class DispatcherTripController extends Controller
         if ($areaCode !== '') {
             $query->where('rec_areacode', $areaCode);
         }
+        if ($driverId !== '') {
+            $query->where('drv_driver_id', $driverId);
+        }
+        if ($dateFrom !== '') {
+            $query->whereDate('drv_spk_date', '>=', $dateFrom);
+        }
+        if ($dateTo !== '') {
+            $query->whereDate('drv_spk_date', '<=', $dateTo);
+        }
         if ($q !== '') {
             $query->where(function ($qq) use ($q) {
                 $qq->where('drv_spk_code', 'like', "%{$q}%")
-                   ->orWhere('drv_tr_dn_finalcode', 'like', "%{$q}%");
+                   ->orWhere('drv_tr_dn_finalcode', 'like', "%{$q}%")
+                   ->orWhereHas('driver', fn ($dq) =>
+                       $dq->where('usr_loginname', 'like', "%{$q}%")
+                          ->orWhere('usr_fullname', 'like', "%{$q}%")
+                   );
             });
         }
 
-        $spks     = $query->paginate(20)->withQueryString();
+        $spks     = $query->paginate(25)->withQueryString();
         $statuses = [
             Spk::STATUS_ISSUED, Spk::STATUS_ACCEPTED, Spk::STATUS_IN_PROGRESS,
             Spk::STATUS_CLOSED, Spk::STATUS_EXPIRED, Spk::STATUS_CANCELLED,
         ];
-        $areas    = Spk::query()->select('rec_areacode', 'rec_comcode')->distinct()->orderBy('rec_areacode')->get();
+        $areas   = Spk::query()->select('rec_areacode', 'rec_comcode')->distinct()->orderBy('rec_areacode')->get();
+        $drivers = User::query()
+            ->where('usr_rolecode', 'driver')
+            ->where('rec_status', 1)
+            ->orderBy('usr_loginname')
+            ->get(['id', 'usr_loginname', 'usr_fullname']);
 
         return view('driver_hub::dispatcher.trips.index', [
             'spks'     => $spks,
             'statuses' => $statuses,
             'status'   => $status,
             'areaCode' => $areaCode,
+            'driverId' => $driverId,
+            'dateFrom' => $dateFrom,
+            'dateTo'   => $dateTo,
             'areas'    => $areas,
+            'drivers'  => $drivers,
             'q'        => $q,
         ]);
     }
@@ -142,12 +170,17 @@ class DispatcherTripController extends Controller
             ->where('route_vhcl_code', $rcmRow->kporderdn_route_vhcl_code ?? '')
             ->first();
 
-        // Bangun list titik rute terurut (skip null) + auto-deteksi titik
-        // berdasarkan tipe drv_codedesc. Dipakai view untuk:
-        //   1) menggambar visual POOL → PABRIK → SPBU → DEPO → POOL
-        //   2) mengisi default value untuk select Pool / From / Dest
-        // Catatan: pakai tipe (drv_codedesc), bukan index posisi, supaya
-        // urutan rute tetap fleksibel (mis. SPBU bisa di tengah/akhir).
+        // Bangun list titik rute terurut (skip null).
+        // Auto-deteksi POSISIONAL — tidak bergantung drv_codedesc (POOL/PABRIK/DEPO):
+        //
+        //   point1 → titik scan buka/tutup (pool)
+        //   point2 → titik muat (from/origin)
+        //   point3+ → iterasi: titik pertama yang bukan SPBU dan bukan sama
+        //              dengan pool/from = titik tujuan bongkar
+        //
+        // Codedesc tetap dipakai HANYA untuk deteksi SPBU (isFuelStop()),
+        // karena SPBU selalu identik "isi BBM" di posisi manapun.
+        // Untuk PABRIK/DEPO/POOL: posisi di route adalah sumber kebenaran.
         $routePoints = [];
         $autoPool = null;
         $autoFrom = null;
@@ -157,9 +190,25 @@ class DispatcherTripController extends Controller
                 $p = $route->{'point' . $i};
                 if (! $p) continue;
                 $routePoints[] = $p;
-                if ($autoPool === null && $p->drv_codedesc === 'POOL')   $autoPool = $p->drv_code_longlat;
-                if ($autoFrom === null && $p->drv_codedesc === 'PABRIK') $autoFrom = $p->drv_code_longlat;
-                if ($autoDest === null && $p->drv_codedesc === 'DEPO')   $autoDest = $p->drv_code_longlat;
+            }
+
+            // point1 = titik scan (pool) — apapun tipenya
+            if (isset($routePoints[0])) {
+                $autoPool = $routePoints[0]->drv_code_longlat;
+            }
+            // point2 = titik muat (from) — apapun tipenya
+            if (isset($routePoints[1])) {
+                $autoFrom = $routePoints[1]->drv_code_longlat;
+            }
+            // point3+ = tujuan: pertama yang bukan SPBU dan berbeda dari pool & from
+            foreach (array_slice($routePoints, 2) as $p) {
+                if (! $p->isFuelStop()
+                    && $p->drv_code_longlat !== $autoPool
+                    && $p->drv_code_longlat !== $autoFrom
+                ) {
+                    $autoDest = $p->drv_code_longlat;
+                    break;
+                }
             }
         }
 
@@ -194,6 +243,7 @@ class DispatcherTripController extends Controller
             'pools'            => $pools,
             'factories'        => $factories,
             'depots'           => $depots,
+            'destinations'     => $destinations,  // semua longlat untuk dropdown scan point
             'rcmDriverNameMap' => $rcmDriverNameMap,
         ]);
     }
@@ -218,7 +268,7 @@ class DispatcherTripController extends Controller
         ]);
 
         $data['allow_reassign']  = (bool) ($data['allow_reassign'] ?? false);
-        $data['issuer_loginname'] = 'dispatcher_web';
+        $data['issuer_loginname'] = Auth::guard('drvhub_web')->user()?->usr_loginname ?? 'dispatcher_web';
         if (! empty($data['items'])) {
             $data['items'] = array_values(array_filter($data['items'], fn ($r) => ! empty($r['product_code'])));
         }
@@ -235,7 +285,8 @@ class DispatcherTripController extends Controller
     public function refreshFromRcm(int $spk): RedirectResponse
     {
         $row = Spk::query()->findOrFail($spk);
-        $fresh = $this->importFromRcmSvc->refresh($row->drv_spk_code, 'dispatcher_web');
+        $actor = Auth::guard('drvhub_web')->user()?->usr_loginname ?? 'dispatcher_web';
+        $fresh = $this->importFromRcmSvc->refresh($row->drv_spk_code, $actor);
 
         $msg = 'Snapshot RCM SPK ' . $fresh->drv_spk_code . ' ter-update '
              . $fresh->drv_rcm_synced_at?->format('d M Y H:i') . '.';

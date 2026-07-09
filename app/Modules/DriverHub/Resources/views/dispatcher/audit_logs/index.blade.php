@@ -20,7 +20,7 @@
     <form method="GET" action="{{ route('driver-hub.web.audit-logs.index') }}" class="flex flex-wrap items-end gap-3">
         <label class="block flex-1 min-w-[200px]">
             <span class="text-xs font-semibold text-ink-600 mb-1 block">Pencarian</span>
-            <input type="text" name="q" value="{{ request('q') }}" placeholder="Cari dispatcher, model, ID..."
+            <input type="text" name="q" value="{{ $q }}" placeholder="Cari dispatcher, model, ID..."
                    class="w-full px-3 py-2 rounded-lg border border-ink-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"/>
         </label>
         <label class="block flex-1 min-w-[150px]">
@@ -28,15 +28,25 @@
             <select name="action" class="w-full px-3 py-2 rounded-lg border border-ink-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
                 <option value="">— Semua Aksi —</option>
                 @foreach ($actions as $act)
-                    <option value="{{ $act }}" {{ request('action') === $act ? 'selected' : '' }}>{{ ucfirst(str_replace('_', ' ', $act)) }}</option>
+                    <option value="{{ $act }}" {{ $action === $act ? 'selected' : '' }}>{{ ucfirst(str_replace('_', ' ', $act)) }}</option>
                 @endforeach
             </select>
+        </label>
+        <label class="block">
+            <span class="text-xs font-semibold text-ink-600 mb-1 block">Dari Tanggal</span>
+            <input type="date" name="date_from" value="{{ $dateFrom }}"
+                   class="px-3 py-2 rounded-lg border border-ink-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"/>
+        </label>
+        <label class="block">
+            <span class="text-xs font-semibold text-ink-600 mb-1 block">Sampai Tanggal</span>
+            <input type="date" name="date_to" value="{{ $dateTo }}"
+                   class="px-3 py-2 rounded-lg border border-ink-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"/>
         </label>
         <div class="flex items-center gap-2">
             <button type="submit" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium rounded-lg shadow-sm transition hover:-translate-y-0.5">
                 Cari
             </button>
-            @if(request()->has('q') || request()->has('action'))
+            @if($q || $action || $dateFrom || $dateTo)
                 <a href="{{ route('driver-hub.web.audit-logs.index') }}" class="px-4 py-2 bg-ink-100 hover:bg-ink-200 text-ink-700 text-sm font-medium rounded-lg transition hover:-translate-y-0.5">
                     Reset
                 </a>

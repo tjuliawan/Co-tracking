@@ -105,7 +105,7 @@
             <div class="section-title">Informasi Dokumen</div>
             <div class="info-row"><div class="info-label">Kode SPK</div><div class="info-value">: {{ $spk->drv_spk_code }}</div></div>
             <div class="info-row"><div class="info-label">Nomor DN</div><div class="info-value">: {{ $spk->drv_tr_dn_finalcode ?: '-' }}</div></div>
-            <div class="info-row"><div class="info-label">Tanggal SPK</div><div class="info-value">: {{ $spk->drv_spk_date ? $spk->drv_spk_date->format('d M Y') : '-' }}</div></div>
+            <div class="info-row"><div class="info-label">Tanggal SPK</div><div class="info-value">: {{ $spk->rec_datecreated ? $spk->rec_datecreated->format('d M Y') : '-' }}</div></div>
             <div class="info-row"><div class="info-label">Status Akhir</div><div class="info-value">: {{ strtoupper($spk->drv_status) }}</div></div>
         </div>
         <div class="col">

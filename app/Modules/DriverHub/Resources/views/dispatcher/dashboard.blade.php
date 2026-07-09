@@ -110,30 +110,26 @@
             <span class="text-xs font-semibold text-ink-600 mb-1 block">Status SPK</span>
             <select name="spk_status" class="w-full px-3 py-2 rounded-lg border border-ink-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
                 <option value="">Semua Status</option>
-                <option value="issued" {{ $spkStatus === 'issued' ? 'selected' : '' }}>Issued</option>
-                <option value="accepted" {{ $spkStatus === 'accepted' ? 'selected' : '' }}>Accepted</option>
-                <option value="in_progress" {{ $spkStatus === 'in_progress' ? 'selected' : '' }}>In Progress</option>
-                <option value="closed" {{ $spkStatus === 'closed' ? 'selected' : '' }}>Closed</option>
-                <option value="expired" {{ $spkStatus === 'expired' ? 'selected' : '' }}>Expired</option>
-                <option value="cancelled" {{ $spkStatus === 'cancelled' ? 'selected' : '' }}>Cancelled</option>
+                <option value="issued" {{ $spkStatus === 'issued' ? 'selected' : '' }}>Diterbitkan</option>
+                <option value="accepted" {{ $spkStatus === 'accepted' ? 'selected' : '' }}>Diterima</option>
+                <option value="in_progress" {{ $spkStatus === 'in_progress' ? 'selected' : '' }}>Berjalan</option>
+                <option value="closed" {{ $spkStatus === 'closed' ? 'selected' : '' }}>Selesai</option>
+                <option value="expired" {{ $spkStatus === 'expired' ? 'selected' : '' }}>Kedaluwarsa</option>
+                <option value="cancelled" {{ $spkStatus === 'cancelled' ? 'selected' : '' }}>Dibatalkan</option>
             </select>
         </label>
-        <label class="block flex-1 min-w-[200px]">
+        <div class="block flex-1 min-w-[200px]">
             <span class="text-xs font-semibold text-ink-600 mb-1 block">Filter Driver</span>
-            <select name="driver_id" class="w-full px-3 py-2 rounded-lg border border-ink-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
-                <option value="">Semua Driver</option>
-                @foreach ($drivers as $drv)
-                    <option value="{{ $drv->id }}" {{ $driverId == $drv->id ? 'selected' : '' }}>
-                        {{ $drv->display_name }} {{ $drv->is_on_trip ? '(On-Trip)' : '(Free)' }}
-                    </option>
-                @endforeach
-            </select>
-        </label>
+            @include('driver_hub::dispatcher.partials.driver-combobox', [
+                'drivers'          => $drivers,
+                'selectedDriverId' => $driverId,
+            ])
+        </div>
         <div class="flex items-center gap-2">
             <button type="submit" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium rounded-lg shadow-sm transition hover:-translate-y-0.5">
                 Terapkan Filter
             </button>
-            @if(request()->has('date') || request()->has('driver_id') || request()->has('spk_status'))
+            @if(request()->hasAny(['start_date', 'end_date', 'driver_id', 'spk_status']))
                 <a href="{{ route('driver-hub.web.dashboard') }}" class="px-4 py-2 bg-ink-100 hover:bg-ink-200 text-ink-700 text-sm font-medium rounded-lg transition hover:-translate-y-0.5">
                     Reset
                 </a>
@@ -615,7 +611,8 @@
         @php
             $anyTodayFilter = $todayFilters['date'] !== now()->format('Y-m-d')
                 || $todayFilters['areacode'] !== ''
-                || !$todayFilters['trans_in'];
+                || !$todayFilters['trans_in']
+                || $todayFilters['window'] !== '';
         @endphp
         @if ($anyTodayFilter)
             <div class="w-full text-xs text-ink-500 -mt-1">
@@ -625,6 +622,9 @@
                 @endif
                 @if ($todayFilters['areacode'] !== '')
                     <span class="font-medium text-ink-700">· Area: {{ $todayFilters['areacode'] }}</span>
+                @endif
+                @if ($todayFilters['window'] !== '')
+                    <span class="font-medium text-ink-700">· Window {{ $todayFilters['window'] }}</span>
                 @endif
                 @if (!$todayFilters['trans_in'])
                     <span class="font-medium text-ink-700">· Semua status tracking</span>
