@@ -46,13 +46,24 @@ class DispatcherTripController extends Controller
         $dateFrom = trim((string) $request->query('date_from', ''));
         $dateTo   = trim((string) $request->query('date_to', ''));
         $q        = trim((string) $request->query('q', ''));
+        $coType   = trim((string) $request->query('co_type', ''));
+        $sortBy   = trim((string) $request->query('sort_by', 'drv_spk_date'));
+        $sortDir  = trim((string) $request->query('sort_dir', 'desc'));
+
+        if (!in_array($sortDir, ['asc', 'desc'])) $sortDir = 'desc';
+        if (!in_array($sortBy, ['drv_spk_code', 'drv_spk_date', 'drv_status'])) $sortBy = 'drv_spk_date';
 
         $query = Spk::query()
             ->with(['driver', 'fromLonglat', 'destLonglat'])
-            ->where(function($q) {
+            ->orderBy($sortBy, $sortDir);
+
+        if ($coType === 'wt') {
+            $query->where('drv_co_code', 'like', 'WT-%');
+        } elseif ($coType === 'reguler') {
+            $query->where(function($q) {
                 $q->whereNull('drv_co_code')->orWhere('drv_co_code', 'not like', 'WT-%');
-            })
-            ->orderByDesc('drv_spk_date');
+            });
+        }
 
         if ($status !== '') {
             $query->where('drv_status', $status);
@@ -85,7 +96,7 @@ class DispatcherTripController extends Controller
             Spk::STATUS_ISSUED, Spk::STATUS_ACCEPTED, Spk::STATUS_IN_PROGRESS,
             Spk::STATUS_CLOSED, Spk::STATUS_EXPIRED, Spk::STATUS_CANCELLED,
         ];
-        $areas   = Spk::query()->select('rec_areacode', 'rec_comcode')->distinct()->orderBy('rec_areacode')->get();
+        $areas   = $this->rcmBrowser->todayAreas();
         $drivers = User::query()
             ->where('usr_rolecode', 'driver')
             ->where('rec_status', 1)
@@ -102,7 +113,10 @@ class DispatcherTripController extends Controller
             'dateTo'   => $dateTo,
             'areas'    => $areas,
             'drivers'  => $drivers,
+            'coType'   => $coType,
             'q'        => $q,
+            'sortBy'   => $sortBy,
+            'sortDir'  => $sortDir,
         ]);
     }
 
@@ -259,6 +273,7 @@ class DispatcherTripController extends Controller
             'allow_reassign'         => ['nullable', 'boolean'],
             'expires_at'             => ['nullable', 'date'],
             'note'                   => ['nullable', 'string', 'max:500'],
+            'wajib_bbm'              => ['nullable', 'boolean'],
             'items'                  => ['nullable', 'array'],
             'items.*.product_code'   => ['nullable', 'string', 'max:50'],
             'items.*.product_desc'   => ['nullable', 'string', 'max:200'],
@@ -268,6 +283,7 @@ class DispatcherTripController extends Controller
         ]);
 
         $data['allow_reassign']  = (bool) ($data['allow_reassign'] ?? false);
+        $data['wajib_bbm']       = (bool) ($data['wajib_bbm'] ?? false);
         $data['issuer_loginname'] = Auth::guard('drvhub_web')->user()?->usr_loginname ?? 'dispatcher_web';
         if (! empty($data['items'])) {
             $data['items'] = array_values(array_filter($data['items'], fn ($r) => ! empty($r['product_code'])));
@@ -933,5 +949,136 @@ class DispatcherTripController extends Controller
         return redirect()
             ->route('driver-hub.web.trips.show', $spk)
             ->with('success', 'SPK ' . $row->drv_spk_code . ' berhasil dioper ke supir baru.');
+    }
+
+    /**
+     * API untuk mencari kendaraan di ms_vehicle (RCM).
+     */
+    public function searchVehicles(Request $request)
+    {
+        $q = trim((string) $request->query('q', ''));
+        $query = DB::connection('rcm')->table('ms_vehicle')
+            ->where('rec_status', 1);
+
+        if ($q !== '') {
+            $query->where('Vh_Code', 'like', "%{$q}%");
+        }
+
+        $vehicles = $query->limit(20)->get(['Vh_Code', 'Vh_typechasiss', 'Vh_Brand']);
+
+        return response()->json([
+            'data' => $vehicles
+        ]);
+    }
+
+    /**
+     * POST /trips/{spk}/oper-supir
+     * Intervensi Darurat: Dispatcher mengoper SPK dalam kondisi APAPUN (misal: kecelakaan).
+     */
+    public function operSupir(Request $request, int $spk): RedirectResponse
+    {
+        $data = $request->validate([
+            'new_driver_id' => ['required', 'integer', 'exists:drv_users,id'],
+            'reason'        => ['required', 'string', 'max:500'],
+        ]);
+
+        $row = Spk::query()->findOrFail($spk);
+
+        if ((int) $row->drv_driver_id === (int) $data['new_driver_id']) {
+            return back()->with('error', 'Supir pengganti tidak boleh sama dengan supir saat ini.');
+        }
+
+        $oldDriverId = $row->drv_driver_id;
+        $actor = (string) (Auth::guard('drvhub_web')->user()?->usr_loginname ?? 'system');
+
+        $newDriver = User::query()->find($data['new_driver_id']);
+
+        $row->update([
+            'drv_driver_id'   => $newDriver->id,
+            'drv_rcm_drv_id'  => $newDriver->rcm_drv_id,
+            'drv_note'        => trim($row->drv_note . "\n[Emergency Override: Dioper ke supir ID " . $newDriver->id . " oleh Dispatcher. Alasan: " . $data['reason'] . "]"),
+            'rec_userupdated' => $actor,
+        ]);
+
+        AuditLog::log('emergency_reassign_spk', $row, null, [
+            'old_driver_id' => $oldDriverId,
+            'new_driver_id' => $newDriver->id,
+            'reason'        => $data['reason'],
+        ]);
+
+        return redirect()
+            ->route('driver-hub.web.trips.show', $spk)
+            ->with('success', 'Darurat: SPK ' . $row->drv_spk_code . ' berhasil dioper ke supir ' . $newDriver->usr_fullname . '.');
+    }
+
+    /**
+     * POST /trips/{spk}/oper-armada
+     * Intervensi Darurat: Dispatcher mengoper armada dalam kondisi APAPUN.
+     */
+    public function operArmada(Request $request, int $spk): RedirectResponse
+    {
+        $data = $request->validate([
+            'new_vehicle_code' => ['required', 'string'],
+            'reason'           => ['required', 'string', 'max:500'],
+        ]);
+
+        $row = Spk::query()->findOrFail($spk);
+
+        $oldVehicle = $row->drv_vehicle_code;
+        $newVehicle = $data['new_vehicle_code'];
+        
+        if ($oldVehicle === $newVehicle) {
+            return back()->with('error', 'Kendaraan pengganti tidak boleh sama dengan kendaraan saat ini.');
+        }
+
+        $actor = (string) (Auth::guard('drvhub_web')->user()?->usr_loginname ?? 'system');
+
+        $row->update([
+            'drv_vehicle_code' => $newVehicle,
+            'drv_note'         => trim($row->drv_note . "\n[Emergency Override: Armada dioper dari " . $oldVehicle . " ke " . $newVehicle . " oleh Dispatcher. Alasan: " . $data['reason'] . "]"),
+            'rec_userupdated'  => $actor,
+        ]);
+
+        AuditLog::log('emergency_reassign_vehicle', $row, null, [
+            'old_vehicle_code' => $oldVehicle,
+            'new_vehicle_code' => $newVehicle,
+            'reason'           => $data['reason'],
+        ]);
+
+        return redirect()
+            ->route('driver-hub.web.trips.show', $spk)
+            ->with('success', 'Darurat: Armada untuk SPK ' . $row->drv_spk_code . ' berhasil diubah ke ' . $newVehicle . '.');
+    }
+    /**
+     * POST /trips/{spk}/toggle-bbm
+     * Toggle status Wajib BBM untuk SPK
+     */
+    public function toggleWajibBbm(Request $request, int $spk)
+    {
+        $row = Spk::query()->findOrFail($spk);
+
+        $wajibBbm = $request->input('drv_wajib_bbm') ? 1 : 0;
+        $actor = (string) (Auth::guard('drvhub_web')->user()?->usr_loginname ?? 'system');
+
+        $row->update([
+            'drv_wajib_bbm' => $wajibBbm,
+            'rec_userupdated' => $actor,
+        ]);
+
+        AuditLog::log('toggle_wajib_bbm', $row, null, [
+            'drv_wajib_bbm' => $wajibBbm,
+        ]);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Status Wajib BBM berhasil diperbarui.',
+                'drv_wajib_bbm' => $wajibBbm,
+            ]);
+        }
+
+        return redirect()
+            ->route('driver-hub.web.trips.show', $spk)
+            ->with('success', 'Status Wajib BBM berhasil diperbarui.');
     }
 }

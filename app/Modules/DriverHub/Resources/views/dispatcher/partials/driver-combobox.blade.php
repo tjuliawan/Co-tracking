@@ -63,7 +63,8 @@
                placeholder="{{ $placeholder }}"
                autocomplete="off"
                spellcheck="false"
-               class="w-full text-sm !pl-9 !pr-8 py-2 border border-ink-200 rounded-lg focus:ring-2 focus:ring-brand-400 outline-none bg-white">
+               style="padding-left: 2.5rem;"
+               class="w-full text-sm !pl-10 !pr-8 py-2 border border-ink-200 rounded-lg focus:ring-2 focus:ring-brand-400 outline-none bg-white">
         <button type="button"
                 x-show="q"
                 @click.prevent="clear()"

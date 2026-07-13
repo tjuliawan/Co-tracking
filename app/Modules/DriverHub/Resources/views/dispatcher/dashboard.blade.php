@@ -36,47 +36,61 @@
         </div>
     </div>
 
-    <div class="relative grid grid-cols-1 md:grid-cols-3 gap-4 px-6 sm:px-8 pb-8">
+    <div class="relative grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 px-6 sm:px-8 pb-8">
         <!-- 1. SPK Terbit -->
         <div class="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-5 hover:bg-white/15 transition group">
             <div class="flex justify-between items-start">
                 <div>
                     <p class="text-xs uppercase tracking-wider text-brand-200 font-semibold mb-1">Total Terbit</p>
-                    <p class="text-4xl font-bold text-white">{{ number_format($stats['issued_in_period'] ?? 0) }}</p>
+                    <p class="text-3xl font-bold text-white">{{ number_format($stats['issued_in_period'] ?? 0) }}</p>
                 </div>
                 <div class="p-3 bg-white/10 rounded-xl group-hover:scale-110 transition-transform">
                     <svg class="w-6 h-6 text-brand-100" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                 </div>
             </div>
-            <p class="text-xs text-ink-200 mt-3">SPK diterbitkan dalam rentang tanggal.</p>
+            <p class="text-xs text-ink-200 mt-3">Total SPK diterbitkan.</p>
         </div>
 
-        <!-- 2. Sudah Diproses -->
+        <!-- 2. Dalam Proses -->
+        <div class="bg-gradient-to-br from-indigo-500/20 to-indigo-600/10 backdrop-blur-md border border-indigo-500/30 rounded-2xl p-5 hover:from-indigo-500/30 transition group">
+            <div class="flex justify-between items-start">
+                <div>
+                    <p class="text-xs uppercase tracking-wider text-indigo-200 font-semibold mb-1">Dalam Proses</p>
+                    <p class="text-3xl font-bold text-indigo-50">{{ number_format($stats['on_trip_in_period'] ?? 0) }}</p>
+                </div>
+                <div class="p-3 bg-indigo-500/20 rounded-xl group-hover:scale-110 transition-transform">
+                    <svg class="w-6 h-6 text-indigo-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                </div>
+            </div>
+            <p class="text-xs text-indigo-100/70 mt-3">Driver sudah scan SPK.</p>
+        </div>
+
+        <!-- 3. Selesai -->
         <div class="bg-gradient-to-br from-emerald-500/20 to-emerald-600/10 backdrop-blur-md border border-emerald-500/30 rounded-2xl p-5 hover:from-emerald-500/30 transition group">
             <div class="flex justify-between items-start">
                 <div>
-                    <p class="text-xs uppercase tracking-wider text-emerald-200 font-semibold mb-1">Sudah Diproses</p>
-                    <p class="text-4xl font-bold text-emerald-50">{{ number_format($stats['processed_in_period'] ?? 0) }}</p>
+                    <p class="text-xs uppercase tracking-wider text-emerald-200 font-semibold mb-1">Selesai</p>
+                    <p class="text-3xl font-bold text-emerald-50">{{ number_format($stats['done_in_period'] ?? 0) }}</p>
                 </div>
                 <div class="p-3 bg-emerald-500/20 rounded-xl group-hover:scale-110 transition-transform">
                     <svg class="w-6 h-6 text-emerald-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
                 </div>
             </div>
-            <p class="text-xs text-emerald-100/70 mt-3">SPK aktif atau sudah selesai dikerjakan.</p>
+            <p class="text-xs text-emerald-100/70 mt-3">Driver sudah scan close.</p>
         </div>
 
-        <!-- 3. Belum Diproses -->
+        <!-- 4. Belum di Proses -->
         <div class="bg-gradient-to-br from-amber-500/20 to-amber-600/10 backdrop-blur-md border border-amber-500/30 rounded-2xl p-5 hover:from-amber-500/30 transition group">
             <div class="flex justify-between items-start">
                 <div>
-                    <p class="text-xs uppercase tracking-wider text-amber-200 font-semibold mb-1">Belum Diproses</p>
-                    <p class="text-4xl font-bold text-amber-50">{{ number_format($stats['pending_in_period'] ?? 0) }}</p>
+                    <p class="text-xs uppercase tracking-wider text-amber-200 font-semibold mb-1">Belum di Proses</p>
+                    <p class="text-3xl font-bold text-amber-50">{{ number_format($stats['pending_in_period'] ?? 0) }}</p>
                 </div>
                 <div class="p-3 bg-amber-500/20 rounded-xl group-hover:scale-110 transition-transform">
                     <svg class="w-6 h-6 text-amber-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                 </div>
             </div>
-            <p class="text-xs text-amber-100/70 mt-3">Masih berstatus Issued / menunggu driver.</p>
+            <p class="text-xs text-amber-100/70 mt-3">Driver belum scan open.</p>
         </div>
     </div>
 
@@ -128,6 +142,12 @@
         <div class="flex items-center gap-2">
             <button type="submit" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium rounded-lg shadow-sm transition hover:-translate-y-0.5">
                 Terapkan Filter
+            </button>
+            <button type="button" onclick="document.querySelector('[name=start_date]').value='{{ now()->format('Y-m-d') }}'; document.querySelector('[name=end_date]').value='{{ now()->format('Y-m-d') }}'; this.form.submit()" class="px-3 py-2 bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 text-sm font-medium rounded-lg transition hover:-translate-y-0.5">
+                Daily
+            </button>
+            <button type="button" onclick="document.querySelector('[name=start_date]').value='{{ now()->startOfWeek()->format('Y-m-d') }}'; document.querySelector('[name=end_date]').value='{{ now()->endOfWeek()->format('Y-m-d') }}'; this.form.submit()" class="px-3 py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 text-sm font-medium rounded-lg transition hover:-translate-y-0.5">
+                Weekly
             </button>
             @if(request()->hasAny(['start_date', 'end_date', 'driver_id', 'spk_status']))
                 <a href="{{ route('driver-hub.web.dashboard') }}" class="px-4 py-2 bg-ink-100 hover:bg-ink-200 text-ink-700 text-sm font-medium rounded-lg transition hover:-translate-y-0.5">
@@ -323,55 +343,7 @@
 </section>
 @endif
 
-{{-- ===== STATUS SPK (CHART) ===== --}}
-@php
-    $statusChart = [
-        ['Selesai',                $stats['closed']       ?? 0, '#10b981', 'Status closed'],
-        ['Sedang Berjalan',        $stats['on_trip']      ?? 0, '#6366f1', 'Accepted + In-progress'],
-        ['Belum Diproses',         $stats['issued']       ?? 0, '#f59e0b', 'Diterbitkan, menunggu driver'],
-        ['Baru Terbit Hari Ini',   $stats['issued_today'] ?? 0, '#f97316', 'drv_spk_date = hari ini'],
-    ];
-    $statusTotal = array_sum(array_column($statusChart, 1));
-@endphp
-<section class="bg-white rounded-2xl border border-ink-200 shadow-card p-5 mb-6"
-         x-data="statusChart(@js([
-            'labels' => array_column($statusChart, 0),
-            'data'   => array_column($statusChart, 1),
-            'colors' => array_column($statusChart, 2),
-            'hints'  => array_column($statusChart, 3),
-         ]))">
-    <header class="flex items-start justify-between gap-3 flex-wrap mb-4">
-        <div>
-            <h2 class="font-semibold text-ink-900 flex items-center gap-2">
-                <span class="w-7 h-7 rounded-md bg-brand-100 text-brand-700 grid place-content-center">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z"/><path stroke-linecap="round" stroke-linejoin="round" d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z"/></svg>
-                </span>
-                Status SPK
-            </h2>
-            <p class="text-xs text-ink-500 mt-0.5">Snapshot saat ini · total {{ number_format($statusTotal) }} SPK terhitung di chart.</p>
-        </div>
-    </header>
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div class="lg:col-span-2 relative h-64">
-            <canvas x-ref="canvas"></canvas>
-            <div x-show="error" x-cloak class="absolute inset-0 grid place-content-center text-center px-4">
-                <p class="text-sm text-rose-600 font-medium" x-text="error"></p>
-            </div>
-        </div>
-        <ul class="space-y-2 self-center">
-            @foreach ($statusChart as [$lbl, $val, $color, $hint])
-                <li class="flex items-center gap-3 px-3 py-2 rounded-lg bg-ink-50/60 border border-ink-100">
-                    <span class="w-2.5 h-2.5 rounded-full flex-none" style="background: {{ $color }}"></span>
-                    <div class="min-w-0 flex-1">
-                        <p class="text-xs font-medium text-ink-700 truncate">{{ $lbl }}</p>
-                        <p class="text-[10px] text-ink-400 truncate">{{ $hint }}</p>
-                    </div>
-                    <span class="text-lg font-bold text-ink-900 font-mono">{{ number_format($val) }}</span>
-                </li>
-            @endforeach
-        </ul>
-    </div>
-</section>
+
 
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
 
@@ -566,6 +538,17 @@
             </select>
         </div>
 
+        {{-- Filter Tipe CO (WT vs Reguler) --}}
+        <div class="flex flex-col gap-1 min-w-[9rem]">
+            <label class="text-[11px] font-semibold text-ink-500 uppercase tracking-wide">Tipe</label>
+            <select name="today_co_type"
+                    class="text-sm py-1.5 px-2 rounded-lg border border-ink-200 focus:ring-2 focus:ring-brand-300 focus:border-brand-400 bg-white">
+                <option value="">Semua Tipe</option>
+                <option value="wt" @selected($todayFilters['co_type'] === 'wt')>Water Tanker (WT)</option>
+                <option value="reguler" @selected($todayFilters['co_type'] === 'reguler')>Reguler</option>
+            </select>
+        </div>
+
         {{-- Filter Window (01–12) --}}
         <div class="flex flex-col gap-1 min-w-[9rem]">
             <label class="text-[11px] font-semibold text-ink-500 uppercase tracking-wide">Window</label>
@@ -612,7 +595,8 @@
             $anyTodayFilter = $todayFilters['date'] !== now()->format('Y-m-d')
                 || $todayFilters['areacode'] !== ''
                 || !$todayFilters['trans_in']
-                || $todayFilters['window'] !== '';
+                || $todayFilters['window'] !== ''
+                || $todayFilters['co_type'] !== '';
         @endphp
         @if ($anyTodayFilter)
             <div class="w-full text-xs text-ink-500 -mt-1">
@@ -625,6 +609,9 @@
                 @endif
                 @if ($todayFilters['window'] !== '')
                     <span class="font-medium text-ink-700">· Window {{ $todayFilters['window'] }}</span>
+                @endif
+                @if ($todayFilters['co_type'] !== '')
+                    <span class="font-medium text-ink-700">· Tipe: {{ $todayFilters['co_type'] === 'wt' ? 'Water Tanker' : 'Reguler' }}</span>
                 @endif
                 @if (!$todayFilters['trans_in'])
                     <span class="font-medium text-ink-700">· Semua status tracking</span>

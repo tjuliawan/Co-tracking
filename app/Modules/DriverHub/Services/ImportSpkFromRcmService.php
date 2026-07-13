@@ -131,6 +131,7 @@ class ImportSpkFromRcmService
                 'rec_usercreated'     => $issuerLogin,
                 'rec_userupdated'     => $issuerLogin,
                 'rec_status'          => 1,
+                'drv_wajib_bbm'       => (bool) ($data['wajib_bbm'] ?? false),
                 'drv_nomor_rekening'  => $drvNoRek,
             ], $this->buildRcmSnapshot($rcmRow, $driver, $dnDate)));
 

@@ -47,6 +47,13 @@ class SpkBbmService
 
         $liter  = (float) $data['liter'];
         $harga  = (float) $data['harga_per_liter'];
+        $jenis  = $data['jenis_bbm'];
+
+        if (! $spk->drv_wajib_bbm) {
+            $liter = 1.0;
+            $harga = 1.0;
+            $jenis = 'solar';
+        }
 
         if ($liter <= 0 || $liter > 1_000) {
             throw ValidationException::withMessages([
@@ -64,7 +71,7 @@ class SpkBbmService
         $bbm = DB::transaction(fn () => SpkBbm::create([
             'drv_spk_code'          => $spk->drv_spk_code,
             'drv_spbu_code'         => $data['spbu_code'],
-            'drv_jenis_bbm'         => $data['jenis_bbm'],
+            'drv_jenis_bbm'         => $jenis,
             'drv_liter'             => $liter,
             'drv_harga_per_liter'   => $harga,
             'drv_total'             => $total,

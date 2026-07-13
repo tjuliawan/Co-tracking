@@ -140,6 +140,17 @@ class RcmSpkBrowserService
             $q->where('kporderdn_win', $filters['window']);
         }
 
+        if (!empty($filters['co_type'])) {
+            if ($filters['co_type'] === 'wt') {
+                $q->where('kporderdn_cocode', 'like', 'WT-%');
+            } elseif ($filters['co_type'] === 'reguler') {
+                $q->where(function ($w) {
+                    $w->where('kporderdn_cocode', 'not like', 'WT-%')
+                      ->orWhereNull('kporderdn_cocode');
+                });
+            }
+        }
+
         // Tampilkan hanya CO yang sudah Trans In ('01') tapi BELUM Trans Out ('02').
         if ($filters['trans_in'] ?? true) {
             $q->whereExists(function ($sub) {

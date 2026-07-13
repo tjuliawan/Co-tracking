@@ -573,14 +573,24 @@
                                class="w-full text-sm rounded-lg border-ink-300 focus:border-brand-500 focus:ring-brand-500">
                         <p class="text-[11px] text-ink-500 mt-1">Kosongkan untuk default 8 jam dari sekarang.</p>
                     </div>
-                    <label class="flex items-start gap-2.5 p-3 rounded-xl border border-ink-200 bg-ink-50/40 cursor-pointer hover:bg-ink-50 transition">
-                        <input type="checkbox" name="allow_reassign" value="1" @checked(old('allow_reassign'))
-                               class="mt-0.5 rounded border-ink-300 text-brand-600 focus:ring-brand-500">
-                        <span class="text-sm">
-                            <span class="font-medium text-ink-900 block">Izinkan ganti driver</span>
-                            <span class="text-xs text-ink-500">Driver dapat diubah setelah SPK dibuat.</span>
-                        </span>
-                    </label>
+                    <div class="space-y-3">
+                        <label class="flex items-start gap-2.5 p-3 rounded-xl border border-ink-200 bg-ink-50/40 cursor-pointer hover:bg-ink-50 transition">
+                            <input type="checkbox" name="allow_reassign" value="1" @checked(old('allow_reassign'))
+                                   class="mt-0.5 rounded border-ink-300 text-brand-600 focus:ring-brand-500">
+                            <span class="text-sm">
+                                <span class="font-medium text-ink-900 block">Izinkan ganti driver</span>
+                                <span class="text-xs text-ink-500">Driver dapat diubah setelah SPK dibuat.</span>
+                            </span>
+                        </label>
+                        <label class="flex items-start gap-2.5 p-3 rounded-xl border border-ink-200 bg-ink-50/40 cursor-pointer hover:bg-ink-50 transition">
+                            <input type="checkbox" name="wajib_bbm" value="1" @checked(old('wajib_bbm'))
+                                   class="mt-0.5 rounded border-ink-300 text-brand-600 focus:ring-brand-500">
+                            <span class="text-sm">
+                                <span class="font-medium text-ink-900 block">Wajib Isi BBM</span>
+                                <span class="text-xs text-ink-500">Kunci lokasi BBM agar driver wajib verifikasi titik SPBU.</span>
+                            </span>
+                        </label>
+                    </div>
                 </div>
                 <div>
                     <label class="text-xs font-semibold text-ink-700 uppercase tracking-wide mb-1.5 block">Catatan Dispatcher</label>

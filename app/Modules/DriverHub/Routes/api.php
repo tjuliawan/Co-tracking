@@ -67,5 +67,11 @@ Route::prefix('api/v1/driver-hub')
             // Tracking Batch GPS dari layanan Foreground Service Android
             Route::post('spk/{code}/locations', [SpkController::class, 'storeTrackingBatch'])
                 ->name('spk.locations.store');
+
+            // Force-close request: driver tiba di pool tapi CO tracking belum selesai.
+            Route::post('spk/{code}/close-request', [SpkController::class, 'createCloseRequest'])
+                ->name('spk.close-request.create');
+            Route::get('spk/{code}/close-request/status', [SpkController::class, 'closeRequestStatus'])
+                ->name('spk.close-request.status');
         });
     });

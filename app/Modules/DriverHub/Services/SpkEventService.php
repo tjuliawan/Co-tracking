@@ -15,12 +15,12 @@ use Illuminate\Validation\ValidationException;
  * (ScanOpenSpkService / ScanCloseSpkService).
  *
  * Event lapangan:
- *   - arrived_pabrik (radius 200 m vs titik ASAL  / drv_from_code)
- *   - loaded         (radius 200 m vs titik ASAL) → status → 'in_progress'
- *   - arrived_spbu   (radius 200 m vs titik SPBU dari route)        [opsional]
- *   - left_spbu      (radius 200 m vs titik SPBU; butuh BBM submit) [opsional]
- *   - arrived_depo   (radius 200 m vs titik TUJUAN / drv_dest_code)
- *   - unloaded       (radius 200 m vs titik TUJUAN)
+ *   - arrived_pabrik (radius 500 m vs titik ASAL  / drv_from_code)
+ *   - loaded         (radius 500 m vs titik ASAL) → status → 'in_progress'
+ *   - arrived_spbu   (radius 500 m vs titik SPBU dari route)        [opsional]
+ *   - left_spbu      (radius 500 m vs titik SPBU; butuh BBM submit) [opsional]
+ *   - arrived_depo   (radius 500 m vs titik TUJUAN / drv_dest_code)
+ *   - unloaded       (radius 500 m vs titik TUJUAN)
  *
  * State machine — bercabang sesuai ada/tidaknya SPBU di route:
  *
@@ -43,7 +43,7 @@ use Illuminate\Validation\ValidationException;
  */
 class SpkEventService
 {
-    public const FIELD_RADIUS_METERS = 200.0;
+    public const FIELD_RADIUS_METERS = 500.0;
 
     public const FIELD_EVENTS = [
         'arrived_pabrik', 'loaded',
@@ -125,9 +125,17 @@ class SpkEventService
                 (float) $data['longitude'],
             );
 
-            if (config('driverhub.enforce_geofence', true) && $distance > self::FIELD_RADIUS_METERS) {
+            $isSpbuEvent = in_array($event, self::SPBU_EVENTS, true);
+            $enforceGeofence = config('driverhub.enforce_geofence', true);
+            
+            // Bypass geofence untuk SPBU jika drv_wajib_bbm = false
+            if ($isSpbuEvent && !$lockedSpk->drv_wajib_bbm) {
+                $enforceGeofence = false;
+            }
+
+            if ($enforceGeofence && $distance > self::FIELD_RADIUS_METERS) {
                 $refLabel = match (true) {
-                    in_array($event, self::SPBU_EVENTS,   true) => 'SPBU',
+                    $isSpbuEvent                                => 'SPBU',
                     in_array($event, self::ORIGIN_EVENTS, true) => 'asal',
                     default                                     => 'tujuan',
                 };

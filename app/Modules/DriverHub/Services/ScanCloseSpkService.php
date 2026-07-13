@@ -105,7 +105,13 @@ class ScanCloseSpkService
                     'unloaded'  => 'Event terakhir bukan "unloaded". Selesaikan bongkar di tujuan dulu.',
                     default     => 'Event terakhir bukan "loaded". Selesaikan proses muat terlebih dahulu.',
                 };
-                throw ValidationException::withMessages(['qr_token' => $msg])->status(422);
+                // Gunakan key 'incomplete_co_tracking' agar SpkController bisa
+                // menyertakan error_type di response JSON — Android pakai ini
+                // untuk menawarkan "Minta Approval Dispatcher" sebagai fallback.
+                throw ValidationException::withMessages([
+                    'incomplete_co_tracking' => [$msg],
+                    'qr_token'               => [$msg],
+                ])->status(422);
             }
 
             // Prereq lock: tanda_terima_no + ≥1 foto bukti wajib ada di event 'unloaded'

@@ -4,6 +4,7 @@ namespace App\Modules\DriverHub\Http\Controllers\Api\V1;
 
 use App\Modules\DriverHub\Http\Resources\SpkResource;
 use App\Modules\DriverHub\Models\Spk;
+use App\Modules\DriverHub\Models\SpkCloseRequest;
 use App\Modules\DriverHub\Models\SpkEvent;
 use App\Modules\DriverHub\Services\ScanCloseSpkService;
 use App\Modules\DriverHub\Services\ScanOpenSpkService;
@@ -91,8 +92,9 @@ class SpkController extends Controller
             'route.point1', 'route.point2', 'route.point3',
             'route.point4', 'route.point5', 'route.point6',
             'routeOverrides.newPoint',
-            'events'  => fn ($q) => $q->orderBy('rec_datecreated'),
-            'bbmLogs' => fn ($q) => $q->orderBy('rec_datecreated'),
+            'events'       => fn ($q) => $q->orderBy('rec_datecreated'),
+            'bbmLogs'      => fn ($q) => $q->orderBy('rec_datecreated'),
+            'closeRequest',
         ]);
 
         return response()->json([
@@ -247,10 +249,16 @@ class SpkController extends Controller
                 'nomor_rekening' => $data['nomor_rekening'] ?? null,
             ]);
         } catch (ValidationException $e) {
+            $errors      = $e->validator->errors()->toArray();
+            $firstMsg    = $e->validator->errors()->first() ?: 'Validasi gagal.';
+            // Deteksi error "CO tracking belum selesai" — Android akan menawarkan
+            // opsi "Minta Approval Dispatcher" sebagai fallback.
+            $isIncomplete = isset($errors['incomplete_co_tracking']);
             return response()->json([
-                'success' => false,
-                'message' => $e->validator->errors()->first() ?: 'Validasi gagal.',
-                'errors'  => $e->validator->errors()->toArray(),
+                'success'    => false,
+                'message'    => $firstMsg,
+                'error_type' => $isIncomplete ? 'incomplete_co_tracking' : null,
+                'errors'     => $errors,
             ], $e->status);
         }
 
@@ -331,6 +339,112 @@ class SpkController extends Controller
                 'drv_size_bytes' => $proof->drv_size_bytes,
             ],
         ], 201);
+    }
+
+    /**
+     * POST /api/v1/driver-hub/spk/{code}/close-request
+     * Driver mengajukan permohonan force-close karena CO tracking belum selesai.
+     * Idempotent: kalau sudah ada permohonan pending, kembalikan yang ada.
+     */
+    public function createCloseRequest(Request $request, string $code): JsonResponse
+    {
+        $spk = $this->findByCodeOrFail($code);
+
+        if ((int) $spk->drv_driver_id !== (int) $request->user()->id) {
+            return response()->json(['success' => false, 'message' => 'SPK ini bukan milik Anda.'], 403);
+        }
+
+        if ($spk->drv_status === Spk::STATUS_CLOSED) {
+            return response()->json(['success' => false, 'message' => 'SPK sudah ditutup.'], 422);
+        }
+
+        if (! in_array($spk->drv_status, [Spk::STATUS_ACCEPTED, Spk::STATUS_IN_PROGRESS])) {
+            return response()->json([
+                'success' => false,
+                'message' => "SPK dengan status '{$spk->drv_status}' tidak bisa diajukan close request.",
+            ], 422);
+        }
+
+        $data = $request->validate([
+            'reason'         => ['nullable', 'string', 'max:500'],
+            'latitude'       => ['required', 'numeric', 'between:-90,90'],
+            'longitude'      => ['required', 'numeric', 'between:-180,180'],
+            'nomor_rekening' => ['nullable', 'string', 'max:50'],
+        ]);
+
+        // Idempotent: kembalikan request pending yang sudah ada.
+        $existing = SpkCloseRequest::where('drv_spk_code', $spk->drv_spk_code)
+            ->where('drv_status', SpkCloseRequest::STATUS_PENDING)
+            ->first();
+
+        if ($existing) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Permintaan close sudah ada dan sedang menunggu persetujuan.',
+                'data'    => $this->presentCloseRequest($existing),
+            ]);
+        }
+
+        $spk->loadMissing('events');
+        $lastEvent = $spk->events->sortByDesc('rec_datecreated')->first()?->drv_event;
+
+        $closeReq = SpkCloseRequest::create([
+            'drv_spk_code'      => $spk->drv_spk_code,
+            'drv_driver_id'     => $request->user()->id,
+            'drv_reason'        => $data['reason'] ?? null,
+            'drv_last_event'    => $lastEvent,
+            'drv_status'        => SpkCloseRequest::STATUS_PENDING,
+            'drv_latitude'      => $data['latitude'],
+            'drv_longitude'     => $data['longitude'],
+            'drv_nomor_rekening' => $data['nomor_rekening'] ?? null,
+            'rec_usercreated'   => $request->user()->usr_loginname,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Permintaan close dikirim. Menunggu persetujuan dispatcher.',
+            'data'    => $this->presentCloseRequest($closeReq),
+        ], 201);
+    }
+
+    /**
+     * GET /api/v1/driver-hub/spk/{code}/close-request/status
+     * Driver polling status permohonan close request terakhir.
+     */
+    public function closeRequestStatus(Request $request, string $code): JsonResponse
+    {
+        $spk = $this->findByCodeOrFail($code);
+
+        if ((int) $spk->drv_driver_id !== (int) $request->user()->id) {
+            return response()->json(['success' => false, 'message' => 'SPK ini bukan milik Anda.'], 403);
+        }
+
+        $req = SpkCloseRequest::where('drv_spk_code', $spk->drv_spk_code)
+            ->orderByDesc('rec_datecreated')
+            ->first();
+
+        if (! $req) {
+            return response()->json(['success' => false, 'message' => 'Tidak ada permintaan close untuk SPK ini.'], 404);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data'    => $this->presentCloseRequest($req),
+        ]);
+    }
+
+    private function presentCloseRequest(SpkCloseRequest $req): array
+    {
+        return [
+            'id'                => $req->id,
+            'drv_spk_code'      => $req->drv_spk_code,
+            'drv_status'        => $req->drv_status,
+            'drv_last_event'    => $req->drv_last_event,
+            'drv_reject_reason' => $req->drv_reject_reason,
+            'drv_approved_by'   => $req->drv_approved_by,
+            'drv_approved_at'   => optional($req->drv_approved_at)->toIso8601String(),
+            'created_at'        => optional($req->rec_datecreated)->toIso8601String(),
+        ];
     }
 
     private function findByCodeOrFail(string $code): Spk

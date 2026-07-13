@@ -27,15 +27,13 @@ document.addEventListener('keydown', function(e) {
         {{-- Baris 1: Search + Tombol --}}
         <div class="flex gap-2">
             {{-- Search --}}
-            <div class="relative flex-1">
-                <svg class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-400 pointer-events-none"
-                     fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z"/>
-                </svg>
+            <div class="relative w-full sm:w-auto flex-1 min-w-[200px]">
+                <svg class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z"/></svg>
                 <input id="rcm-search" type="text" name="q" value="{{ $filters['q'] }}"
                        placeholder="Cari No. SPK, CO, nama driver, kendaraan… (tekan / untuk fokus)"
                        autocomplete="off"
-                       class="w-full text-sm pl-9 pr-8 py-2 rounded-lg border border-ink-300 focus:border-brand-500 focus:ring-1 focus:ring-brand-300 outline-none transition">
+                       class="w-full text-sm pl-9 pr-8 py-2 rounded-lg border border-ink-300 focus:border-brand-500 focus:ring-1 focus:ring-brand-300 outline-none transition"
+                       style="padding-left: 2.5rem;">
                 {{-- Clear search --}}
                 @if ($filters['q'])
                     <button type="button" onclick="clearField('rcm-search')"

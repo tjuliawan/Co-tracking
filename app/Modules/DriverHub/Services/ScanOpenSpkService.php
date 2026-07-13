@@ -30,7 +30,7 @@ use Illuminate\Validation\ValidationException;
  */
 class ScanOpenSpkService
 {
-    public const POOL_RADIUS_METERS = 200.0;
+    public const POOL_RADIUS_METERS = 500.0;
 
     /**
      * @param  array{
@@ -115,8 +115,9 @@ class ScanOpenSpkService
                 ])->status(422);
             }
 
+            $isAssigned = (int) $spk->drv_driver_id === (int) $driver->id;
             $isSuggested = (int) $meta->drv_suggested_driver_id === (int) $driver->id;
-            if (! $isSuggested && ! $meta->drv_allow_reassign) {
+            if (! $isAssigned && ! $isSuggested && ! $meta->drv_allow_reassign) {
                 throw ValidationException::withMessages([
                     'code' => 'SPK ini bukan untuk Anda dan tidak boleh di-reassign.',
                 ])->status(422);

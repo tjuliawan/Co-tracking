@@ -45,7 +45,7 @@
     <form method="GET" class="p-4 sm:p-5 border-b border-ink-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-stretch">
         <div class="relative sm:col-span-2 lg:col-span-7">
             <svg class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z"/></svg>
-            <input type="text" name="q" value="{{ $q }}" placeholder="Cari kode / nama / alamat…" class="w-full text-sm pl-9 pr-3 py-2">
+            <input type="text" name="q" value="{{ $q }}" placeholder="Cari kode / nama / alamat…" class="w-full text-sm pl-9 pr-3 py-2" style="padding-left: 2.5rem;">
         </div>
         <select name="codedesc" class="text-sm lg:col-span-3 py-2">
             <option value="">Semua tipe</option>

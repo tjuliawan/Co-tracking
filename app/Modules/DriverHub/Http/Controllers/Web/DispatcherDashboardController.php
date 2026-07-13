@@ -161,6 +161,12 @@ class DispatcherDashboardController extends Controller
             ->whereBetween('drv_spk_date', [$startDate, $endDate])
             ->count();
 
+        // SPK yang sedang dalam proses (accepted, in_progress) pada rentang tersebut
+        $onTripInPeriod = (int) (clone $baseQuery)
+            ->whereIn('drv_status', [Spk::STATUS_ACCEPTED, Spk::STATUS_IN_PROGRESS])
+            ->whereBetween('drv_spk_date', [$startDate, $endDate])
+            ->count();
+
         // SPK yang belum diproses (masih issued) pada rentang tersebut
         $pendingInPeriod = (int) (clone $baseQuery)
             ->where('drv_status', Spk::STATUS_ISSUED)
@@ -181,6 +187,7 @@ class DispatcherDashboardController extends Controller
             // Statistik Berdasarkan Rentang Tanggal (Date Range)
             'issued_in_period'    => $issuedInPeriod,
             'processed_in_period' => $processedInPeriod,
+            'on_trip_in_period'   => $onTripInPeriod,
             'pending_in_period'   => $pendingInPeriod,
             'done_in_period'      => $doneInPeriod,
 
@@ -244,6 +251,7 @@ class DispatcherDashboardController extends Controller
             'areacode' => trim((string) $request->query('today_area', '')),
             'trans_in' => $request->query('trans_in', '1') !== '0',
             'window'   => $todayWinRaw !== '' ? str_pad(ltrim($todayWinRaw, '0') ?: '0', 2, '0', STR_PAD_LEFT) : '',
+            'co_type'  => trim((string) $request->query('today_co_type', '')),
         ];
         $todayAreas   = $this->rcmBrowser->todayAreas();
         $todayRcmRows = $this->rcmBrowser->todayList($todayFilters);

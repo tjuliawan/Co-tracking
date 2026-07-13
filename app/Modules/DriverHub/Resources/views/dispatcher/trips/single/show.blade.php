@@ -60,11 +60,27 @@
 
         {{-- INFO GRID --}}
         <section class="bg-white rounded-2xl border border-ink-200 shadow-card">
-            <header class="px-5 sm:px-6 py-4 border-b border-ink-200 flex items-center gap-2">
-                <span class="w-8 h-8 rounded-lg bg-brand-100 text-brand-700 grid place-content-center">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                </span>
-                <h2 class="font-semibold">Informasi SPK</h2>
+            <header class="px-5 sm:px-6 py-4 border-b border-ink-200 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <span class="w-8 h-8 rounded-lg bg-brand-100 text-brand-700 grid place-content-center">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                    </span>
+                    <h2 class="font-semibold">Informasi SPK</h2>
+                </div>
+                
+                {{-- Wajib BBM Toggle --}}
+                <div class="flex items-center gap-3" x-data="wajibBbmToggle({{ $spk->drv_wajib_bbm ? 'true' : 'false' }})">
+                    <label class="text-xs font-semibold text-ink-600 cursor-pointer select-none" @click="toggle" :class="isWajib ? 'text-emerald-600' : 'text-ink-500'">Wajib BBM</label>
+                    <button type="button" 
+                            @click="toggle"
+                            :class="isWajib ? 'bg-emerald-500' : 'bg-ink-300'"
+                            class="relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-1"
+                            :disabled="loading">
+                        <span aria-hidden="true" 
+                              :class="isWajib ? 'translate-x-4' : 'translate-x-0'"
+                              class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out"></span>
+                    </button>
+                </div>
             </header>
             <dl class="p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-6 text-sm">
                 <div>
@@ -1101,70 +1117,7 @@
             </div>
         </div>
 
-        {{-- ============ INTERVENSI DARURAT ============ --}}
-        @if (in_array($spk->drv_status, [\App\Modules\DriverHub\Models\Spk::STATUS_ISSUED, \App\Modules\DriverHub\Models\Spk::STATUS_ACCEPTED, \App\Modules\DriverHub\Models\Spk::STATUS_IN_PROGRESS]))
-            {{-- Intervensi: hanya Oper Supir (force close dihapus — gunakan permohonan pembatalan) --}}
-            <div class="bg-white rounded-2xl border border-amber-200 shadow-card overflow-hidden" x-data="{ modalReassign: false }">
-                <div class="bg-amber-50 px-5 py-4 border-b border-amber-100 flex items-center gap-2 text-amber-800">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
-                    <h3 class="font-semibold">Oper Supir</h3>
-                </div>
-                <div class="p-5">
-                    @if ($spk->drv_status === \App\Modules\DriverHub\Models\Spk::STATUS_IN_PROGRESS)
-                        <div class="flex items-start gap-2 px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800">
-                            <svg class="w-4 h-4 flex-none text-amber-600 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
-                            <span><strong>Oper supir tidak tersedia</strong> saat driver sedang aktif di lapangan. Untuk membatalkan SPK, gunakan panel Permohonan Pembatalan di bawah.</span>
-                        </div>
-                    @else
-                        <button type="button" @click="modalReassign = true"
-                                class="w-full inline-flex justify-center items-center gap-2 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white text-sm font-medium rounded-lg transition">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
-                            Oper ke Supir Lain
-                        </button>
-                    @endif
-                </div>
 
-                {{-- Modal Reassign --}}
-                <div x-show="modalReassign" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 backdrop-blur-sm p-4">
-                    <div @click.away="modalReassign = false" class="bg-white rounded-2xl w-full max-w-md shadow-2xl overflow-hidden" x-transition.scale.origin.bottom>
-                        <form action="{{ route('driver-hub.web.trips.reassign', $spk->id) }}" method="POST">
-                            @csrf
-                            <input type="hidden" name="spk_snapshot_at" value="{{ $spk->updated_at?->toIso8601String() }}">
-                            <div class="px-6 py-4 border-b border-ink-100 flex items-center justify-between">
-                                <h3 class="font-bold text-amber-700 flex items-center gap-2">
-                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
-                                    Oper ke Supir Lain
-                                </h3>
-                                <button type="button" @click="modalReassign = false" class="text-ink-400 hover:text-ink-600"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></button>
-                            </div>
-                            <div class="p-6 space-y-4">
-                                <p class="text-sm text-ink-600">Pindahkan tanggung jawab SPK <strong class="text-ink-900">{{ $spk->drv_spk_code }}</strong> ke supir pengganti.</p>
-                                
-                                <div>
-                                    <label class="block mb-1 text-sm font-medium text-ink-700">Pilih Supir Pengganti</label>
-                                    @include('driver_hub::dispatcher.partials.driver-combobox', [
-                                        'drivers'          => $drivers,
-                                        'selectedDriverId' => '',
-                                        'inputName'        => 'new_driver_id',
-                                        'wrapperClass'     => 'w-full',
-                                        'placeholder'      => '-- Pilih Supir --',
-                                    ])
-                                </div>
-
-                                <div>
-                                    <label class="block mb-1 text-sm font-medium text-ink-700">Alasan Oper Supir</label>
-                                    <textarea name="reason" rows="3" required class="w-full rounded-lg border border-ink-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500" placeholder="Misal: Supir sakit, ganti shift..."></textarea>
-                                </div>
-                            </div>
-                            <div class="px-6 py-4 bg-ink-50 border-t border-ink-100 flex justify-end gap-2">
-                                <button type="button" @click="modalReassign = false" class="px-4 py-2 text-sm font-medium text-ink-700 bg-white border border-ink-300 rounded-lg hover:bg-ink-50 transition">Batal</button>
-                                <button type="submit" class="px-4 py-2 text-sm font-medium text-white bg-amber-500 rounded-lg hover:bg-amber-600 transition">Oper Supir</button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            </div>
-        @endif
 
         {{-- ============ PANEL PEMBATALAN SPK ============ --}}
         @php
@@ -1328,8 +1281,242 @@
                 </div>
             @endif
         @endif
+
+        {{-- ============ AKSI DARURAT (KAPAN SAJA) ============ --}}
+        <div class="bg-white rounded-2xl border border-rose-200 shadow-card overflow-hidden mt-6">
+            <div class="bg-rose-50 px-5 py-4 border-b border-rose-100 flex items-center gap-2 text-rose-800">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                <h3 class="font-semibold">Aksi Darurat</h3>
+            </div>
+            <div class="p-5 space-y-3">
+                <p class="text-xs text-ink-600 mb-1">Gunakan fungsi ini hanya untuk kondisi darurat (kecelakaan, mogok, dsb) untuk mengubah data SPK kapan saja.</p>
+                <button type="button" @click="$dispatch('open-modal', 'modal-oper-supir')"
+                        class="w-full inline-flex justify-center items-center gap-2 px-4 py-2 bg-white border-2 border-rose-200 hover:bg-rose-50 hover:border-rose-300 text-rose-700 text-sm font-medium rounded-lg transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                    Oper Supir
+                </button>
+                <button type="button" @click="$dispatch('open-modal', 'modal-oper-armada')"
+                        class="w-full inline-flex justify-center items-center gap-2 px-4 py-2 bg-white border-2 border-rose-200 hover:bg-rose-50 hover:border-rose-300 text-rose-700 text-sm font-medium rounded-lg transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+                    Oper Armada
+                </button>
+            </div>
+        </div>
     </aside>
 </div>
+
+{{-- MODAL OPER SUPIR --}}
+<div x-data="{ isOpen: false }"
+     x-show="isOpen"
+     @open-modal.window="if ($event.detail === 'modal-oper-supir') isOpen = true"
+     @close.window="isOpen = false"
+     x-cloak
+     class="fixed inset-0 z-[60] flex items-center justify-center bg-ink-900/50 backdrop-blur-sm p-4">
+    <div @click.away="isOpen = false" class="bg-white rounded-2xl w-full max-w-md shadow-2xl overflow-hidden" x-transition.scale.origin.bottom>
+        <form method="POST" action="{{ route('driver-hub.web.trips.oper-supir', $spk->id) }}">
+            @csrf
+            <div class="px-6 py-4 border-b border-ink-100 flex items-center justify-between">
+                <h3 class="font-bold text-rose-700 flex items-center gap-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                    Oper Supir (Darurat)
+                </h3>
+                <button type="button" @click="isOpen = false" class="text-ink-400 hover:text-ink-600"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></button>
+            </div>
+            <div class="p-6 space-y-4">
+                <p class="text-sm text-ink-500 mb-2">Pindahkan SPK ini ke supir lain. Aksi ini akan langsung mengubah data supir meskipun SPK sedang berjalan.</p>
+                <div>
+                    <label class="block text-sm font-medium text-ink-700 mb-1">Supir Pengganti <span class="text-rose-500">*</span></label>
+                    @php
+                        $activeDrivers = \App\Modules\DriverHub\Models\User::query()
+                            ->where('usr_rolecode', 'driver')
+                            ->where('rec_status', 1)
+                            ->orderBy('usr_loginname')
+                            ->get(['id', 'usr_loginname', 'usr_fullname']);
+                    @endphp
+                    @include('driver_hub::dispatcher.partials.driver-combobox', [
+                        'inputName' => 'new_driver_id',
+                        'drivers' => $activeDrivers,
+                        'selectedId' => old('new_driver_id'),
+                        'placeholder' => 'Cari nama / login supir...'
+                    ])
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-ink-700 mb-1">Alasan Oper Supir <span class="text-rose-500">*</span></label>
+                    <textarea name="reason" rows="3" required class="w-full text-sm py-2 px-3 border border-ink-200 rounded-lg focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500" placeholder="Misal: Supir mengalami kecelakaan / sakit mendadak.">{{ old('reason') }}</textarea>
+                </div>
+            </div>
+            <div class="px-6 py-4 bg-ink-50 border-t border-ink-100 flex justify-end gap-3">
+                <button type="button" @click="isOpen = false" class="px-4 py-2 text-sm font-medium text-ink-700 bg-white border border-ink-200 rounded-lg hover:bg-ink-50 transition">Batal</button>
+                <button type="submit" class="px-4 py-2 text-sm font-medium text-white bg-rose-600 rounded-lg hover:bg-rose-700 transition shadow-sm">Oper Supir Sekarang</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{{-- MODAL OPER ARMADA --}}
+<div x-data="{ isOpen: false }"
+     x-show="isOpen"
+     @open-modal.window="if ($event.detail === 'modal-oper-armada') isOpen = true"
+     @close.window="isOpen = false"
+     x-cloak
+     class="fixed inset-0 z-[60] flex items-center justify-center bg-ink-900/50 backdrop-blur-sm p-4">
+    <div @click.away="isOpen = false" class="bg-white rounded-2xl w-full max-w-md shadow-2xl overflow-hidden" x-transition.scale.origin.bottom>
+        <form method="POST" action="{{ route('driver-hub.web.trips.oper-armada', $spk->id) }}">
+            @csrf
+            <div class="px-6 py-4 border-b border-ink-100 flex items-center justify-between">
+                <h3 class="font-bold text-rose-700 flex items-center gap-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                    Oper Armada (Darurat)
+                </h3>
+                <button type="button" @click="isOpen = false" class="text-ink-400 hover:text-ink-600"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></button>
+            </div>
+            <div class="p-6 space-y-4">
+                <p class="text-sm text-ink-500 mb-2">Pindahkan SPK ini ke kendaraan lain. Data kendaraan akan langsung diperbarui.</p>
+                
+                <div>
+                    <label class="block text-sm font-medium text-ink-700 mb-1">Kendaraan Pengganti <span class="text-rose-500">*</span></label>
+                    @php
+                        // Get list of active vehicles
+                        $activeVehicles = \Illuminate\Support\Facades\DB::connection('rcm')
+                            ->table('ms_vehicle')
+                            ->where('rec_status', 1)
+                            ->select('Vh_Code', 'Vh_Brand', 'Vh_typechasiss')
+                            ->orderBy('Vh_Code')
+                            ->get();
+                            
+                        $vehicleOptions = $activeVehicles->map(function($v) {
+                            return [
+                                'id' => $v->Vh_Code,
+                                'label' => $v->Vh_Code . ' (' . trim($v->Vh_Brand . ' ' . $v->Vh_typechasiss) . ')'
+                            ];
+                        })->values()->all();
+                    @endphp
+                    
+                    <div class="relative w-full"
+                         x-data="{
+                             q: '',
+                             open: false,
+                             selectedId: '{{ old('new_vehicle_code') }}',
+                             all: {{ json_encode($vehicleOptions) }},
+                             get filtered() {
+                                 const s = this.q.trim().toLowerCase();
+                                 if (!s) return this.all.slice(0, 60);
+                                 return this.all.filter(d => d.label.toLowerCase().includes(s)).slice(0, 60);
+                             },
+                             init() {
+                                 if (this.selectedId) {
+                                     const found = this.all.find(d => d.id === this.selectedId);
+                                     if (found) this.q = found.label;
+                                 }
+                             },
+                             pick(d) { this.selectedId = d.id; this.q = d.label; this.open = false; },
+                             clear()  { this.selectedId = ''; this.q = ''; this.$refs.txt.focus(); }
+                         }"
+                         @click.outside="open = false"
+                         @keydown.escape="open = false">
+                    
+                        <input type="hidden" name="new_vehicle_code" :value="selectedId" required>
+                    
+                        <div class="relative">
+                            <svg class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-ink-400"
+                                 fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round"
+                                      d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z"/>
+                            </svg>
+                            <input type="text"
+                                   x-ref="txt"
+                                   x-model="q"
+                                   @focus="open = true"
+                                   @input="open = true"
+                                   @keydown.enter.prevent="if (filtered.length === 1) pick(filtered[0])"
+                                   placeholder="Cari armada pengganti..."
+                                   autocomplete="off"
+                                   spellcheck="false"
+                                   class="w-full text-sm pl-9 pr-8 py-2 border border-ink-200 rounded-lg focus:ring-2 focus:ring-brand-400 outline-none bg-white">
+                            <button type="button"
+                                    x-show="q"
+                                    @click.prevent="clear()"
+                                    tabindex="-1"
+                                    class="absolute right-2 top-1/2 -translate-y-1/2 text-ink-300 hover:text-rose-500 transition">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                                </svg>
+                            </button>
+                        </div>
+                    
+                        <div x-show="open && (filtered.length > 0)"
+                             x-cloak
+                             x-transition:enter="transition ease-out duration-100"
+                             x-transition:enter-start="opacity-0 -translate-y-1 scale-[.98]"
+                             x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+                             class="absolute z-[60] mt-1 w-full min-w-[220px] bg-white border border-ink-200 rounded-xl shadow-pop max-h-60 overflow-y-auto">
+                    
+                            <template x-for="d in filtered" :key="d.id">
+                                <button type="button"
+                                        @mousedown.prevent="pick(d)"
+                                        class="w-full text-left px-3 py-2 text-sm text-ink-700 hover:bg-brand-50 hover:text-brand-700 transition-colors first:rounded-t-xl last:rounded-b-xl"
+                                        :class="selectedId === d.id && 'bg-brand-50 text-brand-700 font-semibold'">
+                                    <span x-text="d.label"></span>
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-ink-700 mb-1">Alasan Oper Armada <span class="text-rose-500">*</span></label>
+                    <textarea name="reason" rows="3" required class="w-full text-sm py-2 px-3 border border-ink-200 rounded-lg focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500" placeholder="Misal: Kendaraan mogok / perbaikan darurat.">{{ old('reason') }}</textarea>
+                </div>
+            </div>
+
+            <div class="px-6 py-4 bg-ink-50 border-t border-ink-100 flex justify-end gap-3">
+                <button type="button" @click="isOpen = false" class="px-4 py-2 text-sm font-medium text-ink-700 bg-white border border-ink-200 rounded-lg hover:bg-ink-50 transition">Batal</button>
+                <button type="submit" class="px-4 py-2 text-sm font-medium text-white bg-rose-600 rounded-lg hover:bg-rose-700 transition shadow-sm">Oper Armada Sekarang</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+
+
+
+<script>
+    document.addEventListener('alpine:init', () => {
+        Alpine.data('wajibBbmToggle', (initialState) => ({
+            isWajib: initialState,
+            loading: false,
+            async toggle() {
+                if (this.loading) return;
+                this.loading = true;
+                const newState = !this.isWajib;
+                
+                try {
+                    const response = await fetch(`{{ route('driver-hub.web.trips.toggle-bbm', $spk->id) }}`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                            'Accept': 'application/json'
+                        },
+                        body: JSON.stringify({ drv_wajib_bbm: newState })
+                    });
+                    
+                    if (response.ok) {
+                        const data = await response.json();
+                        this.isWajib = data.drv_wajib_bbm == 1;
+                    } else {
+                        alert('Gagal memperbarui status Wajib BBM.');
+                    }
+                } catch (err) {
+                    console.error(err);
+                    alert('Terjadi kesalahan jaringan.');
+                } finally {
+                    this.loading = false;
+                }
+            }
+        }));
+    });
+</script>
 
 <style>
     .route-flow__item {

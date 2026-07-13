@@ -11,6 +11,7 @@ use App\Modules\DriverHub\Http\Controllers\Web\MasterRouteController;
 use App\Modules\DriverHub\Http\Controllers\Web\RitaseReportController;
 use App\Modules\DriverHub\Http\Controllers\Web\DriverPerformanceController;
 use App\Modules\DriverHub\Http\Controllers\Web\RouteOverrideHistoryController;
+use App\Modules\DriverHub\Http\Controllers\Web\SpkCloseRequestController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('driver-hub')
@@ -112,6 +113,10 @@ Route::prefix('driver-hub')
                 ->whereNumber('spk')
                 ->name('trips.print');
 
+            Route::post('trips/{spk}/toggle-bbm', [DispatcherTripController::class, 'toggleWajibBbm'])
+                ->whereNumber('spk')
+                ->name('trips.toggle-bbm');
+
             // Dispatcher approve/reject BBM submission dari driver.
             Route::post('trips/{spk}/bbm/{bbm}/decide', [DispatcherTripController::class, 'approveBbm'])
                 ->whereNumber('spk')
@@ -139,6 +144,11 @@ Route::prefix('driver-hub')
             Route::post('trips/{spk}/cancel-reject', [DispatcherTripController::class, 'cancelReject'])
                 ->whereNumber('spk')
                 ->name('trips.cancel.reject');
+
+            // Oper Supir & Oper Armada (Emergency Override)
+            Route::get('trips/search-vehicles', [DispatcherTripController::class, 'searchVehicles'])->name('trips.search-vehicles');
+            Route::post('trips/{spk}/oper-supir', [DispatcherTripController::class, 'operSupir'])->name('trips.oper-supir');
+            Route::post('trips/{spk}/oper-armada', [DispatcherTripController::class, 'operArmada'])->name('trips.oper-armada');
 
             // ===== Master data (dispatcher-managed) =====
             // Master titik (POOL / PABRIK / DEPO) — drv_tr_longlat.
@@ -201,6 +211,11 @@ Route::prefix('driver-hub')
                 ->name('watertanker.dashboard');
             Route::get('water-tanker/manifest/{vehicleCode}', [\App\Modules\DriverHub\Http\Controllers\Web\WaterTankerDashboardController::class, 'printManifest'])
                 ->name('watertanker.manifest');
+
+            // ===== Permintaan Force-Close SPK dari Driver =====
+            Route::get('spk-close-requests',                        [SpkCloseRequestController::class, 'index'])->name('spk-close-requests.index');
+            Route::post('spk-close-requests/{id}/approve',          [SpkCloseRequestController::class, 'approve'])->whereNumber('id')->name('spk-close-requests.approve');
+            Route::post('spk-close-requests/{id}/reject',           [SpkCloseRequestController::class, 'reject'])->whereNumber('id')->name('spk-close-requests.reject');
 
             // ===== Audit Logs (Read-only) =====
             Route::get('audit-logs',                      [AuditLogController::class, 'index'])->name('audit-logs.index');

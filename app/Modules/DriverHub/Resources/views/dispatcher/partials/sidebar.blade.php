@@ -3,7 +3,8 @@
      Saat collapsed, label & section heading disembunyikan, ikon dipusatkan. --}}
 @php
     $me = \Illuminate\Support\Facades\Auth::guard('drvhub_web')->user();
-    $pendingOverrideCount = \App\Modules\DriverHub\Models\SpkRouteOverride::where('drv_override_status', 'pending')->count();
+    $pendingOverrideCount   = \App\Modules\DriverHub\Models\SpkRouteOverride::where('drv_override_status', 'pending')->count();
+    $pendingCloseReqCount   = \App\Modules\DriverHub\Models\SpkCloseRequest::where('drv_status', 'pending')->count();
 @endphp
 <div class="px-5 py-6 border-b border-white/10 relative overflow-hidden" :class="collapsed && 'px-3'">
     <!-- decorative glow behind logo -->
@@ -82,15 +83,28 @@
         <span x-show="!collapsed" x-cloak>Performa Driver</span>
     </a>
     <a href="{{ route('driver-hub.web.route-overrides.index') }}"
-       title="Riwayat Override Rute"
+       title="Riwayat Peralihan Rute"
        class="nav-link {{ str_starts_with($current, 'driver-hub.web.route-overrides') ? 'active' : '' }}"
        :class="collapsed && 'justify-center px-2'">
         <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
-        <span x-show="!collapsed" x-cloak>Riwayat Override Rute</span>
+        <span x-show="!collapsed" x-cloak>Riwayat Peralihan Rute</span>
         @if ($pendingOverrideCount > 0)
             <span x-show="!collapsed" x-cloak
                   class="ml-auto text-[10px] font-bold bg-amber-500 text-white px-1.5 py-0.5 rounded-full min-w-[18px] text-center leading-none">
                 {{ $pendingOverrideCount > 9 ? '9+' : $pendingOverrideCount }}
+            </span>
+        @endif
+    </a>
+    <a href="{{ route('driver-hub.web.spk-close-requests.index') }}"
+       title="Permintaan Close SPK"
+       class="nav-link {{ str_starts_with($current, 'driver-hub.web.spk-close-requests') ? 'active' : '' }}"
+       :class="collapsed && 'justify-center px-2'">
+        <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        <span x-show="!collapsed" x-cloak>Permintaan Close SPK</span>
+        @if ($pendingCloseReqCount > 0)
+            <span x-show="!collapsed" x-cloak
+                  class="ml-auto text-[10px] font-bold bg-rose-500 text-white px-1.5 py-0.5 rounded-full min-w-[18px] text-center leading-none">
+                {{ $pendingCloseReqCount > 9 ? '9+' : $pendingCloseReqCount }}
             </span>
         @endif
     </a>

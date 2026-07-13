@@ -48,6 +48,7 @@ class Spk extends Model
         'drv_cancel_requested_at', 'drv_cancel_actioned_at',
         'rec_areacode', 'rec_comcode',
         'rec_usercreated', 'rec_userupdated', 'rec_status',
+        'drv_wajib_bbm',
     ];
 
     /**
@@ -75,6 +76,7 @@ class Spk extends Model
         'drv_uj_value'       => 'decimal:2',
         'drv_total_distance' => 'decimal:2',
         'drv_dn_product_qty' => 'decimal:2',
+        'drv_wajib_bbm'      => 'boolean',
     ];
 
     public function driver(): BelongsTo
@@ -129,6 +131,16 @@ class Spk extends Model
     public function routeOverrides(): HasMany
     {
         return $this->hasMany(SpkRouteOverride::class, 'drv_spk_id');
+    }
+
+    /**
+     * Permintaan force-close terakhir dari driver (satu per SPK aktif).
+     * Dipakai Android untuk mendeteksi status menunggu approval dispatcher.
+     */
+    public function closeRequest(): HasOne
+    {
+        return $this->hasOne(SpkCloseRequest::class, 'drv_spk_code', 'drv_spk_code')
+            ->latestOfMany('rec_datecreated');
     }
 
     /**

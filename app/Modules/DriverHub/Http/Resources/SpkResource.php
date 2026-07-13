@@ -22,6 +22,7 @@ class SpkResource extends JsonResource
             'drv_date_end'    => optional($this->drv_date_end)->toIso8601String(),
             'drv_vehicle_code'=> $this->drv_vehicle_code,
             'drv_status'           => $this->drv_status,
+            'drv_wajib_bbm'        => (bool) $this->drv_wajib_bbm,
             'drv_note'             => $this->drv_note,
             'drv_nomor_rekening'   => $this->drv_nomor_rekening,
             'rec_areacode'    => $this->rec_areacode,
@@ -85,6 +86,19 @@ class SpkResource extends JsonResource
                 'drv_dntype_code'  => $it->drv_dntype_code,
                 'drv_note'         => $it->drv_note,
             ])->values()),
+
+            // Close request terakhir — Android pakai untuk deteksi state "Menunggu Approval Dispatcher".
+            'close_request' => $this->whenLoaded('closeRequest', function () {
+                $r = $this->closeRequest;
+                return $r ? [
+                    'id'                => $r->id,
+                    'drv_status'        => $r->drv_status,
+                    'drv_last_event'    => $r->drv_last_event,
+                    'drv_reject_reason' => $r->drv_reject_reason,
+                    'drv_approved_by'   => $r->drv_approved_by,
+                    'drv_approved_at'   => optional($r->drv_approved_at)->toIso8601String(),
+                ] : null;
+            }),
 
             'bbm_logs' => $this->whenLoaded('bbmLogs', fn () => $this->bbmLogs->map(fn ($b) => [
                 'id'                  => $b->id,
