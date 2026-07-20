@@ -216,7 +216,6 @@ class SpkController extends Controller
             'latitude'       => ['required', 'numeric', 'between:-90,90'],
             'longitude'      => ['required', 'numeric', 'between:-180,180'],
             'note'           => ['nullable', 'string', 'max:500'],
-            'nomor_rekening' => ['nullable', 'string', 'max:50'],
         ]);
 
         $spk = $this->findByCodeOrFail($code);
@@ -246,7 +245,6 @@ class SpkController extends Controller
                 'latitude'       => (float) $data['latitude'],
                 'longitude'      => (float) $data['longitude'],
                 'note'           => $data['note'] ?? null,
-                'nomor_rekening' => $data['nomor_rekening'] ?? null,
             ]);
         } catch (ValidationException $e) {
             $errors      = $e->validator->errors()->toArray();
@@ -366,10 +364,9 @@ class SpkController extends Controller
         }
 
         $data = $request->validate([
-            'reason'         => ['nullable', 'string', 'max:500'],
+            'reason'         => ['required', 'string', 'max:500'],
             'latitude'       => ['required', 'numeric', 'between:-90,90'],
             'longitude'      => ['required', 'numeric', 'between:-180,180'],
-            'nomor_rekening' => ['nullable', 'string', 'max:50'],
         ]);
 
         // Idempotent: kembalikan request pending yang sudah ada.
@@ -391,12 +388,11 @@ class SpkController extends Controller
         $closeReq = SpkCloseRequest::create([
             'drv_spk_code'      => $spk->drv_spk_code,
             'drv_driver_id'     => $request->user()->id,
-            'drv_reason'        => $data['reason'] ?? null,
+            'drv_reason'        => $data['reason'],
             'drv_last_event'    => $lastEvent,
             'drv_status'        => SpkCloseRequest::STATUS_PENDING,
             'drv_latitude'      => $data['latitude'],
             'drv_longitude'     => $data['longitude'],
-            'drv_nomor_rekening' => $data['nomor_rekening'] ?? null,
             'rec_usercreated'   => $request->user()->usr_loginname,
         ]);
 

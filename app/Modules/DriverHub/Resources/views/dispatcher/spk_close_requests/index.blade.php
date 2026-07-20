@@ -20,6 +20,16 @@
         'approved' => 'Disetujui',
         'rejected' => 'Ditolak',
     ];
+    $eventLabels = [
+        'scan_open'      => 'Mulai Trip (Scan Open)',
+        'arrived_pabrik' => 'Tiba di Pabrik',
+        'loaded'         => 'Selesai Muat',
+        'arrived_spbu'   => 'Tiba di SPBU',
+        'left_spbu'      => 'Keluar SPBU',
+        'arrived_depo'   => 'Tiba di Depo',
+        'unloaded'       => 'Selesai Bongkar',
+        'scan_close'     => 'Scan Close',
+    ];
 @endphp
 
 {{-- Flash --}}
@@ -101,7 +111,12 @@
 
                 <div class="flex items-start justify-between gap-3 mb-3">
                     <div class="min-w-0">
-                        <span class="font-mono font-bold text-brand-600 text-sm">{{ $req->drv_spk_code }}</span>
+                        @if ($req->spk)
+                            <a href="{{ route('driver-hub.web.trips.show', $req->spk->id) }}"
+                               class="font-mono font-bold text-brand-600 text-sm hover:underline">{{ $req->drv_spk_code }}</a>
+                        @else
+                            <span class="font-mono font-bold text-brand-600 text-sm">{{ $req->drv_spk_code }}</span>
+                        @endif
                         <div class="mt-1.5 flex flex-wrap gap-1">
                             <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide ring-1 {{ $statusColors[$req->drv_status] ?? 'bg-ink-100 text-ink-700 ring-ink-200' }}">
                                 {{ $statusLabels[$req->drv_status] ?? $req->drv_status }}
@@ -115,10 +130,24 @@
                 </div>
 
                 <div class="mb-2 bg-ink-50 rounded-xl px-3 py-2 space-y-1 text-xs text-ink-600">
-                    <div><span class="font-semibold text-ink-500">Driver:</span> {{ $req->driver?->usr_username ?? $req->drv_driver_id }}</div>
+                    <div>
+                        <span class="font-semibold text-ink-500">Driver:</span>
+                        {{ $req->driver?->display_name ?: 'Driver #' . $req->drv_driver_id }}
+                        @if ($req->spk?->drv_vehicle_code)
+                            <span class="text-ink-400">· {{ $req->spk->drv_vehicle_code }}</span>
+                        @endif
+                    </div>
+                    @if ($req->spk)
+                        <div>
+                            <span class="font-semibold text-ink-500">Rute:</span>
+                            {{ $req->spk->fromLonglat?->drv_name ?: $req->spk->drv_from_code ?: '—' }}
+                            <span class="text-ink-400">→</span>
+                            {{ $req->spk->destLonglat?->drv_name ?: $req->spk->drv_dest_code ?: '—' }}
+                        </div>
+                    @endif
                     @if ($req->drv_last_event)
                         <div><span class="font-semibold text-ink-500">Event Terakhir:</span>
-                            <span class="font-mono bg-ink-100 px-1.5 py-0.5 rounded">{{ $req->drv_last_event }}</span>
+                            <span class="bg-ink-100 px-1.5 py-0.5 rounded">{{ $eventLabels[$req->drv_last_event] ?? $req->drv_last_event }}</span>
                         </div>
                     @endif
                     @if ($req->drv_nomor_rekening)
@@ -177,7 +206,7 @@
                         <h3 class="font-bold text-ink-900 text-base mb-1">Tolak Permintaan Close SPK</h3>
                         <p class="text-sm text-ink-500 mb-4">
                             SPK <span class="font-mono font-semibold">{{ $req->drv_spk_code }}</span> dari driver
-                            <span class="font-semibold">{{ $req->driver?->usr_username ?? $req->drv_driver_id }}</span>
+                            <span class="font-semibold">{{ $req->driver?->display_name ?: 'Driver #' . $req->drv_driver_id }}</span>
                         </p>
                         <form method="POST" action="{{ route('driver-hub.web.spk-close-requests.reject', $req->id) }}">
                             @csrf
@@ -211,6 +240,7 @@
                     <tr>
                         <th class="px-5 py-3 font-semibold">SPK & Status</th>
                         <th class="px-5 py-3 font-semibold">Driver</th>
+                        <th class="px-5 py-3 font-semibold">Rute</th>
                         <th class="px-5 py-3 font-semibold">Event Terakhir</th>
                         <th class="px-5 py-3 font-semibold">Alasan Driver</th>
                         <th class="px-5 py-3 font-semibold">Waktu</th>
@@ -225,7 +255,12 @@
 
                     {{-- SPK & Status --}}
                     <td class="px-5 py-4 align-top">
-                        <span class="font-mono font-semibold text-brand-600">{{ $req->drv_spk_code }}</span>
+                        @if ($req->spk)
+                            <a href="{{ route('driver-hub.web.trips.show', $req->spk->id) }}"
+                               class="font-mono font-semibold text-brand-600 hover:underline">{{ $req->drv_spk_code }}</a>
+                        @else
+                            <span class="font-mono font-semibold text-brand-600">{{ $req->drv_spk_code }}</span>
+                        @endif
                         <div class="mt-1.5">
                             <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide ring-1 {{ $statusColors[$req->drv_status] ?? 'bg-ink-100 text-ink-700 ring-ink-200' }}">
                                 {{ $statusLabels[$req->drv_status] ?? $req->drv_status }}
@@ -238,14 +273,30 @@
 
                     {{-- Driver --}}
                     <td class="px-5 py-4 align-top whitespace-nowrap">
-                        <div class="text-ink-900 font-medium">{{ $req->driver?->usr_username ?? '—' }}</div>
-                        <div class="text-[11px] text-ink-400">ID: {{ $req->drv_driver_id }}</div>
+                        <div class="text-ink-900 font-medium">{{ $req->driver?->display_name ?: 'Driver #' . $req->drv_driver_id }}</div>
+                        @if ($req->spk?->drv_vehicle_code)
+                            <div class="text-[11px] text-ink-400">{{ $req->spk->drv_vehicle_code }}</div>
+                        @endif
+                    </td>
+
+                    {{-- Rute --}}
+                    <td class="px-5 py-4 align-top text-[12px] max-w-[200px]">
+                        @if ($req->spk)
+                            <div class="truncate" title="{{ $req->spk->fromLonglat?->drv_name }}">
+                                <span class="text-ink-500">↑</span> {{ $req->spk->fromLonglat?->drv_name ?: $req->spk->drv_from_code ?: '—' }}
+                            </div>
+                            <div class="truncate text-ink-700" title="{{ $req->spk->destLonglat?->drv_name }}">
+                                <span class="text-ink-500">↓</span> {{ $req->spk->destLonglat?->drv_name ?: $req->spk->drv_dest_code ?: '—' }}
+                            </div>
+                        @else
+                            <span class="text-ink-300 text-xs">—</span>
+                        @endif
                     </td>
 
                     {{-- Event terakhir --}}
                     <td class="px-5 py-4 align-top">
                         @if ($req->drv_last_event)
-                            <span class="font-mono text-xs bg-ink-100 text-ink-700 px-2 py-1 rounded">{{ $req->drv_last_event }}</span>
+                            <span class="text-xs bg-ink-100 text-ink-700 px-2 py-1 rounded whitespace-nowrap">{{ $eventLabels[$req->drv_last_event] ?? $req->drv_last_event }}</span>
                         @else
                             <span class="text-ink-300 text-xs">—</span>
                         @endif
@@ -309,7 +360,7 @@
                                     <h3 class="font-bold text-ink-900 text-lg mb-1">Tolak Permintaan Close SPK</h3>
                                     <p class="text-sm text-ink-500 mb-4">
                                         SPK <span class="font-mono font-semibold">{{ $req->drv_spk_code }}</span> —
-                                        driver <span class="font-semibold">{{ $req->driver?->usr_username ?? $req->drv_driver_id }}</span>
+                                        driver <span class="font-semibold">{{ $req->driver?->display_name ?: 'Driver #' . $req->drv_driver_id }}</span>
                                     </p>
                                     <form method="POST" action="{{ route('driver-hub.web.spk-close-requests.reject', $req->id) }}">
                                         @csrf
@@ -344,7 +395,7 @@
 
         @if ($requests->hasPages())
             <div class="p-4 border-t border-ink-200">
-                {{ $requests->links('driver_hub::dispatcher.partials.pagination') }}
+                {{ $requests->links() }}
             </div>
         @endif
     @endif

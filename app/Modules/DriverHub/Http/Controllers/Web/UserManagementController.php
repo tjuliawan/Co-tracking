@@ -46,7 +46,7 @@ class UserManagementController extends Controller
             $query->where('usr_rolecode', $role);
         }
 
-        $users = $query->paginate(20)->withQueryString();
+        $users = $query->paginate(10)->withQueryString();
 
         return view('driver_hub::dispatcher.users.index', [
             'users'  => $users,

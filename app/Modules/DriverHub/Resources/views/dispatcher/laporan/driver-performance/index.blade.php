@@ -8,7 +8,7 @@
 @endsection
 
 @php
-    /** @var \Illuminate\Support\Collection<int,array> $perDriver */
+    /** @var \Illuminate\Pagination\LengthAwarePaginator $perDriver */
     /** @var array $summary */
     /** @var \Carbon\Carbon $from */
     /** @var \Carbon\Carbon $to */
@@ -130,8 +130,13 @@
 {{-- ===== DATA ===== --}}
 <section class="bg-white border border-ink-100 rounded-2xl shadow-soft overflow-hidden">
     <div class="px-4 sm:px-5 py-4 border-b border-ink-100 flex items-center justify-between">
-        <h3 class="font-semibold text-ink-800 text-sm sm:text-base">Ringkasan per Driver</h3>
-        <span class="text-xs text-ink-400">Compliance terendah → tertinggi</span>
+        <div>
+            <h3 class="font-semibold text-ink-800 text-sm sm:text-base">Ringkasan per Driver</h3>
+            <span class="text-xs text-ink-400">Compliance terendah → tertinggi</span>
+        </div>
+        <p class="text-xs text-ink-500">
+            {{ $perDriver->firstItem() ?? 0 }}–{{ $perDriver->lastItem() ?? 0 }} dari {{ $perDriver->total() }}
+        </p>
     </div>
 
     @if ($perDriver->isEmpty())
@@ -268,6 +273,12 @@
             <span class="flex items-center gap-1.5"><span class="w-3 h-2 rounded-full bg-rose-500 inline-block"></span>&lt; 60% Tidak Sesuai SOP</span>
             <span class="ml-auto text-ink-400 italic text-[10px] hidden sm:block">Cancelled tidak masuk hitungan compliance.</span>
         </div>
+
+        @if ($perDriver->hasPages())
+            <div class="px-4 sm:px-5 py-3 border-t border-ink-100">
+                {{ $perDriver->links() }}
+            </div>
+        @endif
     @endif
 </section>
 

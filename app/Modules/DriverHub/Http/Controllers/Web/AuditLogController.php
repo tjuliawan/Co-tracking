@@ -37,7 +37,7 @@ class AuditLogController extends Controller
             $query->whereDate('created_at', '<=', $dateTo);
         }
 
-        $logs    = $query->paginate(20)->withQueryString();
+        $logs    = $query->paginate(10)->withQueryString();
         $actions = AuditLog::query()->select('action')->distinct()->orderBy('action')->pluck('action');
 
         return view('driver_hub::dispatcher.audit_logs.index', compact('logs', 'actions', 'q', 'action', 'dateFrom', 'dateTo'));

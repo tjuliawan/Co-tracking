@@ -5,6 +5,7 @@ namespace App\Modules\DriverHub\Http\Controllers\Web;
 use App\Modules\DriverHub\Models\Spk;
 use App\Modules\DriverHub\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Carbon;
 
@@ -38,7 +39,7 @@ class DriverPerformanceController extends Controller
             ->get(['id', 'drv_driver_id', 'drv_status', 'drv_spk_date', 'drv_spk_code', 'rec_areacode']);
 
         // Hitung metrik per driver.
-        $perDriver = $spks
+        $perDriverAll = $spks
             ->groupBy('drv_driver_id')
             ->map(function ($group) {
                 $total     = $group->count();
@@ -68,13 +69,25 @@ class DriverPerformanceController extends Controller
             ->sortBy('compliance')   // worst first — untuk monitoring SOP
             ->values();
 
+        // Summary dihitung dari SELURUH driver pada periode ini (bukan cuma
+        // halaman aktif) — baru setelah itu $perDriver dipaginate untuk tabel.
         $summary = [
-            'total_drivers'    => $perDriver->count(),
+            'total_drivers'    => $perDriverAll->count(),
             'total_spks'       => $spks->count(),
             'total_closed'     => $spks->where('drv_status', Spk::STATUS_CLOSED)->count(),
-            'avg_compliance'   => $perDriver->whereNotNull('compliance')->avg('compliance'),
-            'below_80_pct'     => $perDriver->filter(fn ($d) => $d['compliance'] !== null && $d['compliance'] < 80)->count(),
+            'avg_compliance'   => $perDriverAll->whereNotNull('compliance')->avg('compliance'),
+            'below_80_pct'     => $perDriverAll->filter(fn ($d) => $d['compliance'] !== null && $d['compliance'] < 80)->count(),
         ];
+
+        $perPage = 10;
+        $page    = max(1, (int) $request->query('page', 1));
+        $perDriver = new LengthAwarePaginator(
+            $perDriverAll->forPage($page, $perPage)->values(),
+            $perDriverAll->count(),
+            $perPage,
+            $page,
+            ['path' => $request->url(), 'query' => $request->query()],
+        );
 
         $drivers = User::where('usr_rolecode', 'driver')
             ->where('rec_status', 1)

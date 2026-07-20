@@ -1,0 +1,213 @@
+<?php
+
+namespace App\Modules\DriverHub\Services;
+
+use App\Modules\DriverHub\Models\CoplanImportDetail;
+use App\Modules\DriverHub\Models\CoplanImportHeader;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
+
+/**
+ * Import Excel mentahan client untuk CO Planning.
+ *
+ * Alat olah data murni — TIDAK terhubung ke SPK/drv_tr_spk_h sama sekali.
+ * Semua kolom disimpan APA ADANYA (nilai tampilan sel, bukan tipe mentah),
+ * tanpa dicocokkan ke master data manapun. Baris kosong total dilewati;
+ * baris lain selalu ikut masuk (tidak ada validasi format yang bisa
+ * menggagalkan sebuah baris — sesuai keputusan produk).
+ */
+class CoPlanningImportService
+{
+    /**
+     * Peta: nama header Excel (dinormalisasi — lihat normalizeHeader())
+     * → kolom internal. Pencocokan by NAMA kolom, bukan posisi — tahan
+     * kalau urutan kolom di file client berubah.
+     */
+    private const HEADER_MAP = [
+        'sourcename'        => 'drv_source_name',
+        'destname'          => 'drv_dest_name',
+        'plannedpickup'     => 'drv_planned_pickup',
+        'plannedpickupdate' => 'drv_planned_pickup',
+        'orderid'           => 'drv_order_id',
+        'shipmentid'        => 'drv_shipment_id',
+        'plannedwindow'     => 'drv_planned_window',
+        'materialdesc'      => 'drv_material_desc',
+        'ordertype'         => 'drv_order_type',
+        'trucktype'         => 'drv_truck_type',
+        'plannedquantity'   => 'drv_planned_qty',
+        'nopol'             => 'drv_no_pol',
+        'lokasi'            => 'drv_lokasi',
+        'ket'               => 'drv_keterangan',
+        'keterangan'        => 'drv_keterangan',
+    ];
+
+    /**
+     * @return array{header: CoplanImportHeader, total_rows: int, skipped_blank: int}
+     */
+    public function import(
+        UploadedFile $file,
+        string $actor,
+        string $areaCode,
+        string $comCode,
+        string $periodStart,
+        string $periodEnd,
+    ): array {
+        $sheet = IOFactory::load($file->getRealPath())->getActiveSheet();
+        $rows = $this->readRows($sheet);
+
+        return DB::transaction(function () use ($rows, $file, $actor, $areaCode, $comCode, $periodStart, $periodEnd) {
+            $header = CoplanImportHeader::create([
+                'drv_batch_code'   => $this->generateBatchCode(),
+                'drv_file_name'    => $file->getClientOriginalName(),
+                'drv_total_rows'   => 0,
+                'drv_period_start' => $periodStart,
+                'drv_period_end'   => $periodEnd,
+                'rec_status'       => 1,
+                'rec_areacode'     => $areaCode,
+                'rec_comcode'      => $comCode,
+                'rec_usercreated'  => $actor,
+                'rec_userupdated'  => $actor,
+            ]);
+
+            $inserted = 0;
+            $skippedBlank = 0;
+            foreach ($rows as $row) {
+                if ($this->isBlankRow($row)) {
+                    $skippedBlank++;
+                    continue;
+                }
+
+                CoplanImportDetail::create(array_merge($row, [
+                    'drv_coplan_h_id' => $header->drv_batch_code,
+                    'rec_areacode'    => $areaCode,
+                    'rec_comcode'     => $comCode,
+                ]));
+                $inserted++;
+            }
+
+            $header->drv_total_rows = $inserted;
+            $header->save();
+
+            return [
+                'header'        => $header,
+                'total_rows'    => $inserted,
+                'skipped_blank' => $skippedBlank,
+            ];
+        });
+    }
+
+    /**
+     * Baca semua baris data (setelah header) jadi array kolom internal →
+     * nilai apa adanya. Sel dibaca satu-satu (bukan lewat rangeToArray)
+     * supaya sel bertipe tanggal Excel bisa dideteksi eksplisit
+     * (Date::isDateTime) dan selalu diformat konsisten "d/m/Y" — tidak
+     * bergantung pada number-format string cell yang bisa bervariasi
+     * antar file client (General/ISO/dd-mm-yyyy/dst).
+     *
+     * @return array<int, array<string, string|float|null>>
+     */
+    private function readRows(Worksheet $sheet): array
+    {
+        $highestRow = $sheet->getHighestDataRow();
+        $highestColIndex = Coordinate::columnIndexFromString($sheet->getHighestDataColumn());
+
+        // Baris 1 = header — cocokkan tiap kolom ke drv_* internal.
+        $colMap = []; // index kolom (1-based) → drv_* key
+        for ($c = 1; $c <= $highestColIndex; $c++) {
+            $label = (string) $sheet->getCell([$c, 1])->getValue();
+            $key = self::HEADER_MAP[$this->normalizeHeader($label)] ?? null;
+            if ($key !== null) {
+                $colMap[$c] = $key;
+            }
+        }
+
+        $rows = [];
+        for ($r = 2; $r <= $highestRow; $r++) {
+            $assoc = [];
+            foreach ($colMap as $c => $key) {
+                $assoc[$key] = $this->cellValue($sheet->getCell([$c, $r]), $key);
+            }
+            $rows[] = $assoc;
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Hilangkan semua spasi (termasuk non-breaking space) & karakter
+     * non-alfanumerik, lowercase — supaya "Planned PickUp", "Planned  PickUp",
+     * "Planned_Pick_Up" dll semua cocok ke key HEADER_MAP yang sama. Ini
+     * yang bikin pencocokan header tahan terhadap variasi spasi/format
+     * antar file client (root cause kolom tanggal sempat kebaca kosong).
+     */
+    private function normalizeHeader(string $label): string
+    {
+        return preg_replace('/[^a-z0-9]/', '', strtolower(trim($label))) ?? '';
+    }
+
+    private function cellValue(Cell $cell, string $key): string|float|null
+    {
+        if ($key === 'drv_planned_qty') {
+            return $this->toDecimalOrNull(trim((string) $cell->getCalculatedValue()));
+        }
+
+        if (ExcelDate::isDateTime($cell)) {
+            $dt = ExcelDate::excelToDateTimeObject($cell->getCalculatedValue());
+            return $dt->format('d/m/Y');
+        }
+
+        $raw = trim((string) $cell->getFormattedValue());
+        return $raw === '' ? null : $raw;
+    }
+
+    private function isBlankRow(array $row): bool
+    {
+        foreach ($row as $v) {
+            if ($v !== null && $v !== '') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private function toDecimalOrNull(string $v): ?float
+    {
+        if ($v === '') {
+            return null;
+        }
+        // Toleransi format ribuan/desimal locale ID.
+        $normalized = str_replace(['.', ','], ['', '.'], $v);
+        return is_numeric($normalized) ? (float) $normalized : (is_numeric($v) ? (float) $v : null);
+    }
+
+    /**
+     * Format: COPLAN-{YYYYMMDD}-{NNNN}, contoh COPLAN-20260716-0001.
+     * Nomor urut reset ke 0001 tiap ganti tanggal — dicari dari nomor
+     * tertinggi yang sudah ada untuk tanggal hari ini (pola sama seperti
+     * MasterImportService::currentMaxRunningNumber()).
+     */
+    private function generateBatchCode(): string
+    {
+        $prefix = 'COPLAN-' . now()->format('Ymd') . '-';
+
+        $lastCode = CoplanImportHeader::withoutGlobalScope('rec_status')
+            ->where('drv_batch_code', 'like', $prefix . '%')
+            ->orderByDesc('drv_batch_code')
+            ->value('drv_batch_code');
+
+        $nextSeq = 1;
+        if ($lastCode !== null) {
+            $tail = substr((string) $lastCode, strlen($prefix));
+            if (ctype_digit($tail)) {
+                $nextSeq = (int) $tail + 1;
+            }
+        }
+
+        return $prefix . str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
+    }
+}

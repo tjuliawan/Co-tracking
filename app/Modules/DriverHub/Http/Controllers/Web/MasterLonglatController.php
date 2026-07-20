@@ -36,7 +36,7 @@ class MasterLonglatController extends Controller
             ->when($codedesc !== '', fn ($w) => $w->where('drv_codedesc', $codedesc))
             ->orderBy('drv_codedesc')
             ->orderBy('drv_code_longlat')
-            ->paginate(20)
+            ->paginate(10)
             ->withQueryString();
 
         return view('driver_hub::dispatcher.master.longlat.index', [

@@ -22,6 +22,8 @@ class SpkResource extends JsonResource
             'drv_date_end'    => optional($this->drv_date_end)->toIso8601String(),
             'drv_vehicle_code'=> $this->drv_vehicle_code,
             'drv_status'           => $this->drv_status,
+            'drv_close_type'       => $this->drv_close_type,
+            'drv_cancel_reason'    => $this->drv_cancel_reason,
             'drv_wajib_bbm'        => (bool) $this->drv_wajib_bbm,
             'drv_note'             => $this->drv_note,
             'drv_nomor_rekening'   => $this->drv_nomor_rekening,

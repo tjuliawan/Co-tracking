@@ -20,7 +20,7 @@
 </div>
 
 <nav class="flex-1 p-3 space-y-1 overflow-y-auto relative z-10">
-    <p class="px-3 pt-3 pb-1 text-[10px] uppercase tracking-wider text-ink-500 font-semibold" x-show="!collapsed" x-cloak>Operasional</p>
+    <p class="px-3 pt-3 pb-1 text-[10px] uppercase tracking-wider text-ink-500 font-semibold" x-show="!collapsed" x-cloak>CO Tracking</p>
 
     <a href="{{ route('driver-hub.web.dashboard') }}"
        title="Dashboard"
@@ -109,6 +109,22 @@
         @endif
     </a>
 
+    <p class="px-3 pt-5 pb-1 text-[10px] uppercase tracking-wider text-ink-500 font-semibold" x-show="!collapsed" x-cloak>CO Planning</p>
+    <a href="{{ route('driver-hub.web.coplanning.index') }}"
+       title="Batch Import"
+       class="nav-link {{ str_starts_with($current, 'driver-hub.web.coplanning') && $current !== 'driver-hub.web.coplanning.formats.index' ? 'active' : '' }}"
+       :class="collapsed && 'justify-center px-2'">
+        <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2"/></svg>
+        <span x-show="!collapsed" x-cloak>Batch Import</span>
+    </a>
+    <a href="{{ route('driver-hub.web.coplanning.formats.index') }}"
+       title="Format Olahan"
+       class="nav-link {{ $current === 'driver-hub.web.coplanning.formats.index' ? 'active' : '' }}"
+       :class="collapsed && 'justify-center px-2'">
+        <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+        <span x-show="!collapsed" x-cloak>Format Olahan</span>
+    </a>
+
     <p class="px-3 pt-5 pb-1 text-[10px] uppercase tracking-wider text-ink-500 font-semibold" x-show="!collapsed" x-cloak>Master Data</p>
     <a href="{{ route('driver-hub.web.master.longlat.index') }}"
        title="Master Titik (Pool/Pabrik/Depo)"
@@ -134,6 +150,15 @@
        :class="collapsed && 'justify-center px-2'">
         <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
         <span x-show="!collapsed" x-cloak>Manajemen Pengguna</span>
+    </a>
+    @endif
+    @if ($me && $me->isAdmin())
+    <a href="{{ route('driver-hub.web.app-versions.index') }}"
+       title="Rilis APK Driver"
+       class="nav-link {{ in_array($current, ['driver-hub.web.app-versions.index']) ? 'active' : '' }}"
+       :class="collapsed && 'justify-center px-2'">
+        <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 16.5V9m0 0l-3.5 3.5M12 9l3.5 3.5M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
+        <span x-show="!collapsed" x-cloak>Rilis APK Driver</span>
     </a>
     @endif
     <a href="{{ route('driver-hub.web.drivers.index') }}"

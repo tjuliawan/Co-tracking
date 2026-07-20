@@ -489,7 +489,7 @@
 
             @if ($overrides->hasPages())
                 <div class="p-4 border-t border-ink-200">
-                    {{ $overrides->links('driver_hub::dispatcher.partials.pagination') }}
+                    {{ $overrides->links() }}
                 </div>
             @endif
         @endif

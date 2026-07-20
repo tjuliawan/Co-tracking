@@ -40,14 +40,20 @@ class SpkCloseRequestController extends Controller
         }
 
         $q = SpkCloseRequest::query()
-            ->with(['driver'])
+            ->with([
+                'driver',
+                // withoutGlobalScope: SPK tetap harus tampil meski soft-deleted (rec_status=0),
+                // supaya histori "Disetujui/Ditolak" lama tidak kehilangan konteks rute/kendaraan.
+                'spk' => fn ($sq) => $sq->withoutGlobalScope('rec_status')
+                    ->with(['fromLonglat', 'destLonglat']),
+            ])
             ->orderByDesc('rec_datecreated');
 
         if ($filterStatus !== 'all') {
             $q->where('drv_status', $filterStatus);
         }
 
-        $requests = $q->paginate(30)->withQueryString();
+        $requests = $q->paginate(10)->withQueryString();
 
         $pendingCount = SpkCloseRequest::where('drv_status', SpkCloseRequest::STATUS_PENDING)->count();
 
@@ -93,11 +99,14 @@ class SpkCloseRequestController extends Controller
         $now   = now();
 
         DB::transaction(function () use ($closeReq, $spk, $actor, $now) {
-            // Force-close SPK.
-            $spk->drv_status         = Spk::STATUS_CLOSED;
-            $spk->drv_date_end       = $now;
-            $spk->drv_nomor_rekening = $closeReq->drv_nomor_rekening;
-            $spk->rec_userupdated    = $actor;
+            // Force-close SPK. drv_nomor_rekening TIDAK disentuh — sudah diisi
+            // dari RCM.ms_driver.drv_no_rek saat import SPK, itu satu-satunya
+            // sumber kebenaran.
+            $spk->drv_status                 = Spk::STATUS_CLOSED;
+            $spk->drv_date_end               = $now;
+            $spk->drv_close_type             = Spk::CLOSE_TYPE_REQUEST;
+            $spk->drv_closed_via_request_id  = $closeReq->id;
+            $spk->rec_userupdated            = $actor;
             $spk->save();
 
             // Update meta.

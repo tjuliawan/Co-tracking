@@ -31,7 +31,7 @@ class MasterRouteController extends Controller
                 });
             })
             ->orderBy('route_vhcl_code')
-            ->paginate(20)
+            ->paginate(10)
             ->withQueryString();
 
         return view('driver_hub::dispatcher.master.route.index', [

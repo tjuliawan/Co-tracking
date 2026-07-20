@@ -1,7 +1,9 @@
 <?php
 
+use App\Modules\DriverHub\Http\Controllers\Web\AppVersionController;
 use App\Modules\DriverHub\Http\Controllers\Web\AuthController;
 use App\Modules\DriverHub\Http\Controllers\Web\AuditLogController;
+use App\Modules\DriverHub\Http\Controllers\Web\CoPlanningController;
 use App\Modules\DriverHub\Http\Controllers\Web\DispatcherDashboardController;
 use App\Modules\DriverHub\Http\Controllers\Web\DispatcherTripController;
 use App\Modules\DriverHub\Http\Controllers\Web\DriverManagementController;
@@ -84,6 +86,31 @@ Route::prefix('driver-hub')
             Route::post('trips/{spk}/rcm-refresh', [DispatcherTripController::class, 'refreshFromRcm'])
                 ->whereNumber('spk')
                 ->name('trips.rcm.refresh');
+
+            // ===== CO Planning — olah data mentah client (import Excel).
+            // Alat berdiri sendiri, TIDAK terhubung ke SPK/CO Tracking. =====
+            Route::get('coplanning', [CoPlanningController::class, 'index'])
+                ->name('coplanning.index');
+            Route::get('coplanning/import', [CoPlanningController::class, 'importForm'])
+                ->name('coplanning.import.form');
+            Route::post('coplanning/import', [CoPlanningController::class, 'import'])
+                ->name('coplanning.import.store');
+            Route::get('coplanning/{id}', [CoPlanningController::class, 'show'])
+                ->whereNumber('id')->name('coplanning.show');
+            Route::delete('coplanning/{id}', [CoPlanningController::class, 'destroy'])
+                ->whereNumber('id')->name('coplanning.destroy');
+
+            // Tarik (drag-drop) baris import terpilih jadi baris draft di format kerja (GY Caringin, dst).
+            Route::post('coplanning/pull-to-format', [CoPlanningController::class, 'pullToFormat'])
+                ->name('coplanning.pull-to-format');
+            Route::get('coplanning-formats', [CoPlanningController::class, 'formatIndex'])
+                ->name('coplanning.formats.index');
+            Route::get('coplanning-formats/export', [CoPlanningController::class, 'formatExport'])
+                ->name('coplanning.formats.export');
+            Route::post('coplanning-formats/bulk-update', [CoPlanningController::class, 'formatBulkUpdate'])
+                ->name('coplanning.formats.bulk-update');
+            Route::delete('coplanning-formats/{id}', [CoPlanningController::class, 'formatDestroy'])
+                ->whereNumber('id')->name('coplanning.formats.destroy');
 
             // Provision / link akun drv_users ke RCM.ms_driver.
             Route::post('drivers/provision-from-rcm', [DispatcherTripController::class, 'provisionDriverFromRcm'])
@@ -219,5 +246,10 @@ Route::prefix('driver-hub')
 
             // ===== Audit Logs (Read-only) =====
             Route::get('audit-logs',                      [AuditLogController::class, 'index'])->name('audit-logs.index');
+
+            // ===== Rilis APK Driver (in-app update, admin/super_admin only) =====
+            Route::get('app-versions',                    [AppVersionController::class, 'index'])->name('app-versions.index');
+            Route::post('app-versions',                   [AppVersionController::class, 'store'])->name('app-versions.store');
+            Route::delete('app-versions/{id}',             [AppVersionController::class, 'destroy'])->whereNumber('id')->name('app-versions.destroy');
         });
 });

@@ -20,7 +20,7 @@
 @endsection
 
 @php
-    /** @var \Illuminate\Support\Collection $rows */
+    /** @var \Illuminate\Pagination\LengthAwarePaginator $rows */
     /** @var array<int,string> $phases */
     /** @var array $summary */
     /** @var \Carbon\Carbon $from */
@@ -75,7 +75,7 @@
 {{-- ===== FILTER BAR ===== --}}
 <section class="mb-6 bg-white rounded-2xl border border-ink-200 shadow-soft p-5">
     <form method="GET" action="{{ route('driver-hub.web.dashboard.tracking') }}"
-          class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+          class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
         <label class="block">
             <span class="text-xs text-ink-500 uppercase tracking-wide">Dari</span>
             <input type="date" name="from" value="{{ $from->toDateString() }}" required
@@ -102,6 +102,11 @@
                     'selectedDriverId' => $filters['driver_id'] ?? '',
                 ])
             </div>
+        </label>
+        <label class="block">
+            <span class="text-xs text-ink-500 uppercase tracking-wide">Cari Kode SPK / DN</span>
+            <input type="text" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="contoh: SPK260002…"
+                   class="mt-1 w-full px-3 py-2 rounded-lg border border-ink-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"/>
         </label>
         <div class="flex gap-2">
             <button type="submit" class="flex-1 px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium">
@@ -171,6 +176,9 @@
             <h3 class="font-semibold text-ink-900">Detail per SPK</h3>
             <p class="text-xs text-ink-500 mt-0.5">Klik kode SPK untuk lihat timeline lengkap. Sel berwarna merah = fase yang membutuhkan investigasi.</p>
         </div>
+        <p class="text-xs text-ink-500">
+            {{ $rows->firstItem() ?? 0 }}–{{ $rows->lastItem() ?? 0 }} dari {{ $rows->total() }}
+        </p>
     </header>
 
     @if ($rows->isEmpty())
@@ -197,7 +205,7 @@
                     @php $spk = $r->spk; @endphp
                     <tr class="hover:bg-brand-50/40">
                         <td class="px-3 py-2 sticky left-0 bg-white z-10">
-                            <a href="{{ route('driver-hub.web.trips.show', $spk->drv_spk_code) }}"
+                            <a href="{{ route('driver-hub.web.trips.show', $spk->id) }}"
                                class="font-mono text-brand-700 hover:underline">{{ $spk->drv_spk_code }}</a>
                             @if ($spk->drv_tr_dn_finalcode)
                                 <div class="text-[11px] text-ink-400 font-mono">DN {{ $spk->drv_tr_dn_finalcode }}</div>
@@ -241,6 +249,10 @@
                 @endforeach
             </tbody>
         </table>
+    </div>
+
+    <div class="px-5 py-3 border-t border-ink-100 bg-ink-50/60">
+        {{ $rows->links() }}
     </div>
     @endif
 </section>

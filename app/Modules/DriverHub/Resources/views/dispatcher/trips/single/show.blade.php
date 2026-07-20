@@ -31,6 +31,7 @@
             <h2 class="mt-1 text-2xl sm:text-3xl font-bold font-mono break-all">{{ $spk->drv_spk_code }}</h2>
             <div class="mt-3 flex flex-wrap items-center gap-2">
                 @include('driver_hub::dispatcher.partials.status-badge', ['status' => $spk->drv_status])
+                @include('driver_hub::dispatcher.partials.close-type-badge', ['spk' => $spk, 'variant' => 'dark'])
                 @if ($spk->drv_tr_dn_finalcode)
                     <span class="inline-flex items-center gap-1.5 text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-100 ring-1 ring-inset ring-emerald-400/30">
                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
@@ -868,7 +869,20 @@
                 </span>
                 <h3 class="font-semibold">Alur Status</h3>
                 @include('driver_hub::dispatcher.partials.status-badge', ['status' => $spk->drv_status])
+                @include('driver_hub::dispatcher.partials.close-type-badge', ['spk' => $spk])
             </header>
+            @if ($spk->drv_close_type === \App\Modules\DriverHub\Models\Spk::CLOSE_TYPE_REQUEST && $spk->closedViaRequest)
+                <div class="mx-5 mt-4 bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-800 leading-relaxed">
+                    <p class="font-semibold mb-1">SPK ini ditutup via permintaan close driver (bukan scan-close normal)</p>
+                    <p><span class="text-amber-600">Alasan driver:</span> {{ $spk->closedViaRequest->drv_reason ?: '—' }}</p>
+                    <p class="mt-0.5">
+                        <span class="text-amber-600">Disetujui oleh:</span> {{ $spk->closedViaRequest->drv_approved_by ?: '—' }}
+                        @if ($spk->closedViaRequest->drv_approved_at)
+                            · {{ $spk->closedViaRequest->drv_approved_at->format('d M Y H:i') }}
+                        @endif
+                    </p>
+                </div>
+            @endif
             <div class="p-5">
                 @php
                     // Index event terakhir per nama event (timestamp pertama kemunculan)

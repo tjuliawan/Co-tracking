@@ -35,7 +35,7 @@ class RouteOverrideHistoryController extends Controller
             $query->where('drv_override_status', $status);
         }
 
-        $overrides    = $query->paginate(15)->withQueryString();
+        $overrides    = $query->paginate(10)->withQueryString();
         $pendingCount = SpkRouteOverride::where('drv_override_status', SpkRouteOverride::STATUS_PENDING)->count();
 
         // Override off-hours yang perlu review SPV.

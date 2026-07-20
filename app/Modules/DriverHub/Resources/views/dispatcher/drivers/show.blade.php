@@ -186,10 +186,11 @@
                             <span class="text-sm font-medium text-indigo-900">{{ $rcmDriver->Drv_CellPhone ?? '—' }}</span>
                         </div>
                         <div class="flex flex-col gap-1">
-                            <span class="text-xs uppercase tracking-wider text-indigo-400 font-semibold">Nomor SIM</span>
-                            <span class="text-sm font-medium text-indigo-900">{{ $rcmDriver->Drv_License ?? '—' }}</span>
+                            <span class="text-xs uppercase tracking-wider text-indigo-400 font-semibold">Nomor Rekening</span>
+                            <span class="text-sm font-medium text-indigo-900 font-mono">{{ $rcmDriver->drv_no_rek ?? '—' }}</span>
                         </div>
                     </div>
+                    <p class="text-[11px] text-indigo-400 mt-3">Kalau nomor rekening kosong atau perlu diubah, hubungi HRD untuk memperbarui data di RCM (ms_driver) — tidak bisa diedit dari sistem ini.</p>
                 </div>
             @endif
         </div>

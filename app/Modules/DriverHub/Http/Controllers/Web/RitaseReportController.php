@@ -45,7 +45,7 @@ class RitaseReportController extends Controller
         $spks = $baseQuery()
             ->with(['driver', 'fromLonglat', 'destLonglat', 'events', 'bbmLogs'])
             ->orderByDesc('drv_spk_date')
-            ->paginate(50)
+            ->paginate(10)
             ->withQueryString();
 
         // Hitung summary: total rit per driver dari full dataset.

@@ -15,3 +15,9 @@ Schedule::command('drvhub:expire-spk')->everyFifteenMinutes();
 // Resync status_co_tracking di RCM untuk SPK yang writebacknya gagal
 // (RCM tidak reachable saat import / scan-close). Jalan tiap jam.
 Schedule::command('drvhub:resync-co-tracking')->hourly();
+
+// Hapus breadcrumb GPS (drv_tr_spk_tracking) lebih dari 30 hari untuk SPK
+// yang sudah closed/cancelled/expired — tabel ini tumbuh cepat (~20 ribu
+// baris/hari) karena tiap trip aktif kirim titik GPS tiap ~30 detik.
+// Jalan tiap Minggu dini hari (traffic paling sepi).
+Schedule::command('drvhub:purge-tracking')->weekly()->sundays()->at('02:00');

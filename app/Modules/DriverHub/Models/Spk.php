@@ -27,6 +27,10 @@ class Spk extends Model
     public const CANCEL_APPROVED = 'approved';
     public const CANCEL_REJECTED = 'rejected';
 
+    // Cara SPK ditutup (drv_close_type)
+    public const CLOSE_TYPE_NORMAL  = 'normal';
+    public const CLOSE_TYPE_REQUEST = 'request';
+
     const CREATED_AT = 'rec_datecreated';
     const UPDATED_AT = 'rec_dateupdated';
 
@@ -49,6 +53,7 @@ class Spk extends Model
         'rec_areacode', 'rec_comcode',
         'rec_usercreated', 'rec_userupdated', 'rec_status',
         'drv_wajib_bbm',
+        'drv_close_type', 'drv_closed_via_request_id',
     ];
 
     /**
@@ -141,6 +146,16 @@ class Spk extends Model
     {
         return $this->hasOne(SpkCloseRequest::class, 'drv_spk_code', 'drv_spk_code')
             ->latestOfMany('rec_datecreated');
+    }
+
+    /**
+     * Permintaan close yang benar-benar dipakai untuk menutup SPK ini
+     * (hanya terisi bila drv_close_type = CLOSE_TYPE_REQUEST). Beda dengan
+     * closeRequest() yang selalu ambil permintaan terbaru meski ditolak.
+     */
+    public function closedViaRequest(): BelongsTo
+    {
+        return $this->belongsTo(SpkCloseRequest::class, 'drv_closed_via_request_id');
     }
 
     /**

@@ -263,7 +263,10 @@ class ImportSpkFromRcmService
         return [$driver, $noRek];
     }
 
-    /** Lookup drv_no_rek dari RCM.ms_driver berdasarkan Drv_Id. */
+    /**
+     * Lookup drv_no_rek dari RCM.ms_driver berdasarkan Drv_Id — satu-satunya
+     * sumber kebenaran nomor rekening driver. Tidak ada cache lokal.
+     */
     private function fetchRcmNoRek(string $rcmDrvId): ?string
     {
         if ($rcmDrvId === '') {

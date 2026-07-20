@@ -91,7 +91,7 @@ class DispatcherTripController extends Controller
             });
         }
 
-        $spks     = $query->paginate(25)->withQueryString();
+        $spks     = $query->paginate(10)->withQueryString();
         $statuses = [
             Spk::STATUS_ISSUED, Spk::STATUS_ACCEPTED, Spk::STATUS_IN_PROGRESS,
             Spk::STATUS_CLOSED, Spk::STATUS_EXPIRED, Spk::STATUS_CANCELLED,
@@ -388,6 +388,7 @@ class DispatcherTripController extends Controller
                 'routeOverrides' => fn ($q) => $q->orderByDesc('drv_requested_at'),
                 'routeOverrides.newPoint',
                 'routeOverrides.origPoint',
+                'closedViaRequest',
             ])
             ->findOrFail($spk);
 

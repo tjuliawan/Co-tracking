@@ -1,0 +1,285 @@
+@extends('driver_hub::dispatcher.layout')
+@section('title', 'CO Planning — ' . $batch->drv_batch_code)
+@section('page_title', 'Detail Batch Import')
+@section('breadcrumb')
+    <a href="{{ route('driver-hub.web.dashboard') }}" class="hover:text-ink-900">Dashboard</a>
+    <span class="px-1.5 text-ink-300">/</span>
+    <a href="{{ route('driver-hub.web.coplanning.index') }}" class="hover:text-ink-900">CO Planning</a>
+    <span class="px-1.5 text-ink-300">/</span><span class="text-ink-700 font-mono">{{ $batch->drv_batch_code }}</span>
+@endsection
+
+@section('content')
+
+{{-- ===== HERO SUMMARY ===== --}}
+<section class="mb-5 rounded-2xl bg-gradient-to-br from-ink-900 via-ink-800 to-brand-700 text-white p-5 sm:p-6 shadow-pop relative overflow-hidden">
+    <div class="absolute -right-10 -top-10 w-48 h-48 rounded-full bg-brand-500/20 blur-3xl"></div>
+    <div class="absolute -left-16 -bottom-16 w-56 h-56 rounded-full bg-white/5 blur-3xl"></div>
+    <div class="relative grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="sm:col-span-2">
+            <p class="text-xs uppercase tracking-widest text-brand-200 font-semibold flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2"/></svg>
+                Kode Batch
+            </p>
+            <h2 class="mt-1 text-2xl font-bold font-mono break-all">{{ $batch->drv_batch_code }}</h2>
+            <p class="mt-2 text-sm text-ink-200 flex items-center gap-1.5">
+                <svg class="w-4 h-4 text-ink-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 13h6m-6 4h6m2 5H7a2 2 0 01-2-2V4a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V20a2 2 0 01-2 2z"/></svg>
+                {{ $batch->drv_file_name ?: '—' }}
+            </p>
+            @if ($batch->drv_period_start && $batch->drv_period_end)
+                <p class="mt-1 text-sm text-ink-200 flex items-center gap-1.5">
+                    <svg class="w-4 h-4 text-ink-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                    Periode {{ $batch->drv_period_start->format('d M Y') }} – {{ $batch->drv_period_end->format('d M Y') }}
+                </p>
+            @endif
+        </div>
+        <div class="flex sm:flex-col sm:items-end justify-between sm:justify-center gap-1 text-sm text-ink-200">
+            <p class="flex items-center gap-1.5"><span class="text-ink-400">Total baris</span> <span class="font-semibold text-white">{{ number_format($batch->drv_total_rows) }}</span></p>
+            <p class="flex items-center gap-1.5"><span class="text-ink-400">Diimpor oleh</span> <span class="font-semibold text-white">{{ $batch->rec_usercreated ?: '—' }}</span></p>
+            <p class="flex items-center gap-1.5"><span class="text-ink-400">Tanggal</span> <span class="font-semibold text-white">{{ $batch->rec_datecreated?->format('d M Y H:i') ?: '—' }}</span></p>
+        </div>
+    </div>
+</section>
+
+<div x-data="coplanDnD(@js($formats))">
+
+    {{-- ===== TOOLBAR AKSI MASSAL — muncul begitu ada baris terpilih ===== --}}
+    <div x-show="selected.length > 0" x-cloak
+         x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0 -translate-y-2" x-transition:enter-end="opacity-100 translate-y-0"
+         x-transition:leave="transition ease-in duration-150" x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0"
+         class="sticky top-2 z-20 mb-4 bg-gradient-to-r from-ink-900 to-ink-800 text-white rounded-xl px-4 py-3 shadow-pop ring-1 ring-white/10 flex flex-wrap items-center gap-2">
+        <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-brand-500 text-xs font-bold" x-text="selected.length"></span>
+        <span class="text-sm font-medium mr-1">baris dipilih:</span>
+        <template x-for="[code, label] in Object.entries(formats)" :key="code">
+            <button type="button" @click="pullSelected(code)"
+                    class="bg-white/10 hover:bg-brand-500 hover:shadow-brand text-white text-xs font-medium px-3 py-1.5 rounded-lg whitespace-nowrap transition-colors"
+                    x-text="'→ ' + label"></button>
+        </template>
+        <button type="button" @click="selected = []" class="ml-auto text-white/60 hover:text-white text-xs flex items-center gap-1">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+            Batal pilih
+        </button>
+    </div>
+
+    {{-- ===== DROP ZONES ===== --}}
+    <section class="mb-5">
+        <div class="flex flex-wrap items-center justify-between gap-1 mb-2.5">
+            <h3 class="text-sm font-semibold text-ink-900 flex items-center gap-1.5">
+                <svg class="w-4 h-4 text-brand-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3"/></svg>
+                Tarik baris ke format tujuan
+            </h3>
+            <p class="text-xs text-ink-500">Klik beberapa baris untuk pilih banyak, lalu drag atau pakai tombol di toolbar.</p>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+            @foreach ($formats as $code => $label)
+                @php $zoneCount = (int) ($formatCounts[$code] ?? 0); @endphp
+                <div @dragover.prevent="dragOverZone = '{{ $code }}'"
+                     @dragleave="dragOverZone = null"
+                     @drop="dropOn($event, '{{ $code }}')"
+                     :class="dragOverZone === '{{ $code }}' ? 'border-brand-500 bg-brand-50 scale-[1.03] shadow-brand' : 'border-dashed border-ink-300 bg-ink-50/60 hover:border-brand-300 hover:bg-brand-50/40'"
+                     class="relative rounded-2xl border-2 p-4 text-center transition-all duration-150">
+                    @if ($zoneCount > 0)
+                        <span class="absolute -top-2 -right-2 min-w-[20px] h-5 px-1 inline-flex items-center justify-center rounded-full bg-emerald-500 text-white text-[10px] font-bold shadow-sm">{{ $zoneCount }}</span>
+                    @endif
+                    <svg class="w-5 h-5 mx-auto mb-1 text-brand-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                    <p class="font-semibold text-ink-900 text-xs leading-tight">{{ $label }}</p>
+                </div>
+            @endforeach
+        </div>
+    </section>
+
+    {{-- ===== TABEL ===== --}}
+    <section class="bg-white rounded-2xl border border-ink-200 shadow-soft overflow-hidden">
+        <header class="px-5 py-4 border-b border-ink-200 flex flex-wrap items-center justify-between gap-3">
+            <h3 class="font-semibold text-ink-900 flex items-center gap-1.5">
+                <svg class="w-4 h-4 text-ink-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+                Data Baris
+            </h3>
+            <p class="text-xs text-ink-500 bg-ink-50 px-2.5 py-1 rounded-full">
+                {{ $rows->firstItem() ?? 0 }}–{{ $rows->lastItem() ?? 0 }} dari {{ $rows->total() }}
+            </p>
+        </header>
+
+        <div class="px-5 py-3 border-b border-ink-100 bg-ink-50/50">
+            <form method="GET" action="{{ route('driver-hub.web.coplanning.show', $batch->id) }}" class="flex flex-wrap items-end gap-3">
+                <div class="w-full sm:w-auto flex-1 min-w-[150px]">
+                    <label class="block text-[10px] font-semibold text-ink-500 uppercase tracking-wider mb-1">Status / Format</label>
+                    <select name="f_format" class="w-full border border-ink-200 rounded-lg text-sm py-1.5 px-3 focus:border-brand-400 focus:ring-1 focus:ring-brand-200 bg-white outline-none">
+                        <option value="">Semua Status</option>
+                        <option value="unpulled" {{ request('f_format') === 'unpulled' ? 'selected' : '' }}>Belum Ditarik</option>
+                        <optgroup label="Sudah Ditarik ke Format:">
+                            @foreach($formats as $code => $label)
+                                <option value="{{ $code }}" {{ request('f_format') === $code ? 'selected' : '' }}>{{ $label }}</option>
+                            @endforeach
+                        </optgroup>
+                    </select>
+                </div>
+                <div class="w-full sm:w-auto flex-1 min-w-[150px]">
+                    <label class="block text-[10px] font-semibold text-ink-500 uppercase tracking-wider mb-1">Planned Window</label>
+                    <input type="text" name="f_window" value="{{ request('f_window') }}" placeholder="Cari window..."
+                           class="w-full border border-ink-200 rounded-lg text-sm py-1.5 px-3 focus:border-brand-400 focus:ring-1 focus:ring-brand-200 outline-none">
+                </div>
+                <div class="w-full sm:w-auto flex-1 min-w-[150px]">
+                    <label class="block text-[10px] font-semibold text-ink-500 uppercase tracking-wider mb-1">Lokasi</label>
+                    <input type="text" name="f_lokasi" value="{{ request('f_lokasi') }}" placeholder="Cari lokasi..."
+                           class="w-full border border-ink-200 rounded-lg text-sm py-1.5 px-3 focus:border-brand-400 focus:ring-1 focus:ring-brand-200 outline-none">
+                </div>
+                <div class="w-full sm:w-auto flex-1 min-w-[150px]">
+                    <label class="block text-[10px] font-semibold text-ink-500 uppercase tracking-wider mb-1">Shipment ID</label>
+                    <input type="text" name="f_shipment" value="{{ request('f_shipment') }}" placeholder="Cari shipment..."
+                           class="w-full border border-ink-200 rounded-lg text-sm py-1.5 px-3 focus:border-brand-400 focus:ring-1 focus:ring-brand-200 outline-none">
+                </div>
+                <div class="flex items-center gap-2 pt-1">
+                    <button type="submit" class="bg-white border border-ink-200 text-ink-700 hover:bg-ink-50 hover:text-ink-900 px-4 py-1.5 rounded-lg text-sm font-medium transition-colors shadow-sm">
+                        Filter
+                    </button>
+                    @if(request()->hasAny(['f_format', 'f_window', 'f_lokasi', 'f_shipment']))
+                        <a href="{{ route('driver-hub.web.coplanning.show', $batch->id) }}" class="text-xs text-ink-500 hover:text-ink-700 underline px-2">Reset</a>
+                    @endif
+                </div>
+            </form>
+        </div>
+
+        @if ($rows->isEmpty())
+            <div class="p-16 text-center text-ink-400">
+                <svg class="w-10 h-10 mx-auto mb-2 text-ink-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 13h6m-6 4h6m2 5H7a2 2 0 01-2-2V4a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V20a2 2 0 01-2 2z"/></svg>
+                <p class="text-sm">Tidak ada baris data pada batch ini.</p>
+            </div>
+        @else
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead class="bg-ink-50 text-ink-600 text-xs uppercase tracking-wide sticky top-0 z-[1]">
+                    <tr>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">Status</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">Source Name</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">Dest Name</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">Planned PickUp</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">Order Id</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">Shipment Id</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">Planned Window</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">Material Desc</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">Order Type</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">Truck Type</th>
+                        <th class="px-3 py-2 text-right whitespace-nowrap">Planned Qty</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">No Pol</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">Lokasi</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">Keterangan</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-ink-100">
+                    @foreach ($rows as $r)
+                        @php $pulled = $pulledMap->get($r->id); @endphp
+                        @if ($pulled)
+                            <tr class="bg-ink-50/50 border-l-4 border-transparent transition-colors" id="row-{{ $r->id }}">
+                        @else
+                            <tr class="border-l-4 transition-colors"
+                                :class="selected.includes({{ $r->id }})
+                                    ? '!bg-brand-100 border-l-brand-500'
+                                    : 'cursor-grab active:cursor-grabbing hover:bg-brand-50/40 odd:bg-white even:bg-ink-50/30 border-transparent'"
+                                draggable="true"
+                                @click="toggle({{ $r->id }})"
+                                @dragstart="dragStart($event, {{ $r->id }})"
+                                id="row-{{ $r->id }}">
+                        @endif
+                            <td class="px-3 py-2 whitespace-nowrap">
+                                @if ($pulled)
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-medium">
+                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                                        {{ $formats[$pulled->drv_format_code] ?? $pulled->drv_format_code }}
+                                    </span>
+                                    <form method="POST" action="{{ route('driver-hub.web.coplanning.formats.destroy', $pulled->id) }}" class="inline"
+                                          onclick="event.stopPropagation()" onsubmit="return confirm('Batalkan tarikan baris ini?');">
+                                        @csrf @method('DELETE')
+                                        <button type="submit" class="text-rose-500 hover:text-rose-700 text-xs ml-1" title="Batalkan tarikan">&times;</button>
+                                    </form>
+                                @else
+                                    <span x-show="!selected.includes({{ $r->id }})" x-cloak class="inline-flex items-center gap-1 text-ink-300 text-xs">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 9h8M8 15h8M6 5h12a1 1 0 011 1v12a1 1 0 01-1 1H6a1 1 0 01-1-1V6a1 1 0 011-1z"/></svg>
+                                        belum ditarik
+                                    </span>
+                                    <span x-show="selected.includes({{ $r->id }})" x-cloak class="inline-flex items-center gap-1 text-brand-700 text-xs font-semibold">
+                                        <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2.25 12c0-5.385 4.365-9.75 9.75-9.75s9.75 4.365 9.75 9.75-4.365 9.75-9.75 9.75S2.25 17.385 2.25 12zm13.36-1.814a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z" clip-rule="evenodd"/></svg>
+                                        dipilih
+                                    </span>
+                                @endif
+                            </td>
+                            <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_source_name ?: '—' }}</td>
+                            <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_dest_name ?: '—' }}</td>
+                            <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_planned_pickup ?: '—' }}</td>
+                            <td class="px-3 py-2 font-mono whitespace-nowrap">{{ $r->drv_order_id ?: '—' }}</td>
+                            <td class="px-3 py-2 font-mono whitespace-nowrap">{{ $r->drv_shipment_id ?: '—' }}</td>
+                            <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_planned_window ?: '—' }}</td>
+                            <td class="px-3 py-2">{{ $r->drv_material_desc ?: '—' }}</td>
+                            <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_order_type ?: '—' }}</td>
+                            <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_truck_type ?: '—' }}</td>
+                            <td class="px-3 py-2 text-right whitespace-nowrap">{{ $r->drv_planned_qty !== null ? number_format((float) $r->drv_planned_qty, 0) : '—' }}</td>
+                            <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_no_pol ?: '—' }}</td>
+                            <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_lokasi ?: '—' }}</td>
+                            <td class="px-3 py-2">{{ $r->drv_keterangan ?: '—' }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+
+        <div class="px-5 py-3 border-t border-ink-100 bg-ink-50/60">
+            {{ $rows->links() }}
+        </div>
+        @endif
+    </section>
+</div>
+
+@endsection
+
+@push('scripts')
+<script>
+    function coplanDnD(formats) {
+        return {
+            selected: [],
+            dragOverZone: null,
+            formats: formats,
+            toggle(id) {
+                const i = this.selected.indexOf(id);
+                if (i === -1) this.selected.push(id); else this.selected.splice(i, 1);
+            },
+            dragStart(event, id) {
+                if (!this.selected.includes(id)) this.selected = [id];
+                event.dataTransfer.effectAllowed = 'move';
+                event.dataTransfer.setData('text/plain', JSON.stringify(this.selected));
+            },
+            dropOn(event, formatCode) {
+                this.dragOverZone = null;
+                let ids = [];
+                try { ids = JSON.parse(event.dataTransfer.getData('text/plain')); } catch (e) { return; }
+                this.pull(ids, formatCode);
+            },
+            pullSelected(formatCode) {
+                this.pull(this.selected, formatCode);
+            },
+            async pull(ids, formatCode) {
+                if (!Array.isArray(ids) || ids.length === 0) return;
+
+                try {
+                    const response = await fetch('{{ route('driver-hub.web.coplanning.pull-to-format') }}', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                            'Accept': 'application/json',
+                        },
+                        body: JSON.stringify({ detail_ids: ids, format_code: formatCode }),
+                    });
+                    if (!response.ok) {
+                        alert('Gagal menarik baris ke format.');
+                        return;
+                    }
+                    this.selected = [];
+                    window.location.reload();
+                } catch (err) {
+                    console.error(err);
+                    alert('Terjadi kesalahan jaringan.');
+                }
+            },
+        };
+    }
+</script>
+@endpush

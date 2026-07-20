@@ -130,6 +130,26 @@ return [
             'trust_server_certificate' => env('RCM_DB_TRUST_SERVER_CERTIFICATE', 'true'),
         ],
 
+        // Sumber data Driver (Tirta DB)
+        'tirta_db' => [
+            'driver' => env('TIRTA_DB_CONNECTION', 'mysql'),
+            'host' => env('TIRTA_DB_HOST', 'tirtagroup.net'),
+            'port' => env('TIRTA_DB_PORT', '3306'),
+            'database' => env('TIRTA_DB_DATABASE', 'tirt3038_ERP'),
+            'username' => env('TIRTA_DB_USERNAME', 'tirt3038_rifky_dev'),
+            'password' => env('TIRTA_DB_PASSWORD', ''),
+            'unix_socket' => env('DB_SOCKET', ''),
+            'charset' => 'utf8mb4',
+            'collation' => 'utf8mb4_unicode_ci',
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'strict' => true,
+            'engine' => null,
+            'options' => extension_loaded('pdo_mysql') ? array_filter([
+                (PHP_VERSION_ID >= 80500 ? Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA) => env('MYSQL_ATTR_SSL_CA'),
+            ]) : [],
+        ],
+
     ],
 
     /*

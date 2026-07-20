@@ -56,7 +56,7 @@ class DriverManagementController extends Controller
             $query->where('rec_areacode', $areaCode);
         }
 
-        $drivers = $query->paginate(20)->withQueryString();
+        $drivers = $query->paginate(10)->withQueryString();
 
         // Hitung jumlah SPK aktif per driver (issued/accepted/in_progress) untuk badge.
         $driverIds = $drivers->pluck('id')->all();
@@ -107,7 +107,7 @@ class DriverManagementController extends Controller
                 ->where('Drv_Id', $driver->rcm_drv_id)
                 ->first([
                     'Drv_Id', 'Drv_FistName', 'Drv_LastName',
-                    'Drv_CellPhone', 'Drv_License',
+                    'Drv_CellPhone', 'drv_no_rek',
                     'rec_status',
                 ]);
         }
@@ -141,6 +141,11 @@ class DriverManagementController extends Controller
 
     /**
      * Update email dan username driver.
+     *
+     * Nomor rekening SENGAJA tidak ada di sini — tidak boleh diedit dari
+     * sistem ini sama sekali (baik oleh driver maupun dispatcher). Nomor
+     * rekening selalu dibaca langsung (live) dari RCM.ms_driver.drv_no_rek;
+     * kalau kosong/salah, itu harus diperbaiki HRD langsung di RCM.
      */
     public function update(Request $request, int $id): RedirectResponse
     {
@@ -157,7 +162,7 @@ class DriverManagementController extends Controller
         ]);
 
         $oldValues = $driver->only(['usr_loginname', 'usr_loginemail']);
-        
+
         $driver->usr_loginname  = $validated['usr_loginname'];
         $driver->usr_loginemail = $validated['usr_loginemail'];
         $driver->save();

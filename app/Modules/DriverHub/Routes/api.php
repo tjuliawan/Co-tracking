@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\DriverHub\Http\Controllers\Api\V1\AppVersionController;
 use App\Modules\DriverHub\Http\Controllers\Api\V1\AuthController;
 use App\Modules\DriverHub\Http\Controllers\Api\V1\LookupController;
 use App\Modules\DriverHub\Http\Controllers\Api\V1\SpkController;
@@ -17,6 +18,10 @@ Route::prefix('api/v1/driver-hub')
                 ->name('companies.index');
             Route::get('branches', [LookupController::class, 'branches'])
                 ->name('branches.index');
+
+            // In-app update check — dicek di splash screen, SEBELUM login.
+            Route::get('app-version', [AppVersionController::class, 'latest'])
+                ->name('app-version.latest');
         });
 
         // Auth entry: throttle ketat 10 request/menit per IP untuk cegah brute-force.

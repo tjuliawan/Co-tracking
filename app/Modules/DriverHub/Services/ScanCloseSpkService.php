@@ -163,9 +163,13 @@ class ScanCloseSpkService
             $actor = (string) $driver->usr_loginname;
             $now = now();
 
+            // drv_nomor_rekening TIDAK disentuh di sini — sudah diisi dari
+            // RCM.ms_driver.drv_no_rek saat import SPK (lihat
+            // ImportSpkFromRcmService::resolveDriver()) dan itu satu-satunya
+            // sumber kebenaran; scan-close tidak boleh menimpanya lagi.
             $spk->drv_status           = Spk::STATUS_CLOSED;
             $spk->drv_date_end         = $now;
-            $spk->drv_nomor_rekening   = $data['nomor_rekening'] ?? null;
+            $spk->drv_close_type       = Spk::CLOSE_TYPE_NORMAL;
             $spk->rec_userupdated      = $actor;
             $spk->save();
 

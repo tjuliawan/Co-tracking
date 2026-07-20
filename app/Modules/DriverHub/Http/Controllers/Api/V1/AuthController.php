@@ -178,6 +178,8 @@ class AuthController extends Controller
         // yang sudah tersimpan di drv_users (rec_areacode = cab_code,
         // rec_comcode = cab_desc) supaya endpoint tetap online walau
         // koneksi rcm sedang down / area driver tidak ada di RCM.
+        $driverData = $this->fetchRcmDriverData($user);
+        
         return [
             'id'             => $user->id,
             'usr_loginname'  => $user->usr_loginname,
@@ -187,10 +189,53 @@ class AuthController extends Controller
             'rec_areacode'   => (string) $user->rec_areacode,
             'rec_comcode'    => (string) $user->rec_comcode,
             'usr_fullname'   => $user->usr_fullname,
+            'usr_nomor_rekening' => $driverData['drv_no_rek'],
+            'drv_phone_drt'  => $driverData['drv_phone_drt'],
+            'drv_license'    => $driverData['drv_license'],
+            'drv_license_expire' => $driverData['drv_license_expire'],
             'is_password_expired' => (bool) $user->is_password_expired,
             'branch'         => null,
             'company'        => null,
         ];
+    }
+
+    /**
+     * Ambil data tambahan driver LANGSUNG dari RCM.ms_driver —
+     * satu-satunya sumber kebenaran.
+     *
+     * Best-effort: dibungkus try/catch supaya endpoint auth/login & auth/me
+     * tetap online walau koneksi RCM sedang down (kembalikan null).
+     */
+    private function fetchRcmDriverData(User $user): array
+    {
+        $empty = [
+            'drv_no_rek' => null,
+            'drv_phone_drt' => null,
+            'drv_license' => null,
+            'drv_license_expire' => null,
+        ];
+
+        $rcmDrvId = trim((string) ($user->rcm_drv_id ?? ''));
+        if ($rcmDrvId === '') {
+            return $empty;
+        }
+
+        try {
+            $driver = DB::connection('tirta_db')->table('ms_driver')
+                ->where('driver_id', $rcmDrvId)
+                ->first(['driver_norek', 'phone_number', 'license_code', 'license_expired']);
+                
+            if (!$driver) return $empty;
+
+            return [
+                'drv_no_rek' => trim((string) $driver->driver_norek) !== '' ? trim((string) $driver->driver_norek) : null,
+                'drv_phone_drt' => trim((string) $driver->phone_number) !== '' ? trim((string) $driver->phone_number) : null,
+                'drv_license' => trim((string) $driver->license_code) !== '' ? trim((string) $driver->license_code) : null,
+                'drv_license_expire' => trim((string) $driver->license_expired) !== '' ? trim((string) $driver->license_expired) : null,
+            ];
+        } catch (\Throwable $e) {
+            return $empty;
+        }
     }
 
     private function fail(string $message, int $status): JsonResponse

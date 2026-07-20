@@ -100,7 +100,7 @@
 {{-- ===== FILTER ===== --}}
 <section class="mb-5 bg-white rounded-2xl border border-ink-200 shadow-soft p-4">
     <form method="GET" action="{{ route('driver-hub.web.dashboard.completed') }}"
-          class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+          class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
         <label class="block">
             <span class="text-[11px] text-ink-500 uppercase tracking-wide">Dari</span>
             <input type="date" name="from" value="{{ $from->toDateString() }}"
@@ -119,6 +119,15 @@
                     'selectedDriverId' => $driverId,
                 ])
             </div>
+        </label>
+        <label class="block">
+            <span class="text-[11px] text-ink-500 uppercase tracking-wide">Cara Selesai</span>
+            <select name="close_type"
+                    class="mt-1 w-full px-3 py-2 rounded-lg border border-ink-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                <option value="" @selected($closeType === '')>Semua</option>
+                <option value="normal" @selected($closeType === 'normal')>Selesai Normal</option>
+                <option value="request" @selected($closeType === 'request')>Via Request (Catatan)</option>
+            </select>
         </label>
         <label class="block">
             <span class="text-[11px] text-ink-500 uppercase tracking-wide">Cari Kode SPK / DN</span>
@@ -191,7 +200,7 @@
                 @foreach ($spks as $spk)
                     <tr class="hover:bg-emerald-50/40 odd:bg-white even:bg-ink-50/30">
                         <td class="px-3 py-2 sticky left-0 bg-inherit z-10">
-                            <a href="{{ route('driver-hub.web.trips.show', $spk->drv_spk_code) }}"
+                            <a href="{{ route('driver-hub.web.trips.show', $spk->id) }}"
                                class="font-mono text-brand-700 hover:underline font-semibold">
                                 {{ $spk->drv_spk_code }}
                             </a>
@@ -199,6 +208,7 @@
                                 <div class="text-[11px] text-ink-400 font-mono">DN {{ $spk->drv_tr_dn_finalcode }}</div>
                             @endif
                             <div class="text-[11px] text-ink-400">{{ optional($spk->rec_datecreated)->format('d M Y') }}</div>
+                            @include('driver_hub::dispatcher.partials.close-type-badge', ['spk' => $spk, 'variant' => 'compact'])
                         </td>
                         <td class="px-3 py-2">
                             <div class="text-ink-900">{{ $spk->driver?->display_name ?: '—' }}</div>

@@ -8,6 +8,7 @@ use App\Modules\DriverHub\Models\User;
 use App\Modules\DriverHub\Services\RcmSpkBrowserService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -462,15 +463,16 @@ class DispatcherDashboardController extends Controller
      */
     public function completed(Request $request)
     {
-        $perPage = 15;
+        $perPage = 10;
         $from = $request->query('from')
             ? Carbon::parse($request->query('from'))->startOfDay()
             : Carbon::now()->subDays(90)->startOfDay();
         $to = $request->query('to')
             ? Carbon::parse($request->query('to'))->endOfDay()
             : Carbon::now()->endOfDay();
-        $q        = trim((string) $request->query('q', ''));
-        $driverId = trim((string) $request->query('driver_id', ''));
+        $q         = trim((string) $request->query('q', ''));
+        $driverId  = trim((string) $request->query('driver_id', ''));
+        $closeType = trim((string) $request->query('close_type', ''));
 
         $base = Spk::query()
             ->where('drv_status', Spk::STATUS_CLOSED)
@@ -479,6 +481,10 @@ class DispatcherDashboardController extends Controller
             })
             ->whereBetween('drv_spk_date', [$from, $to])
             ->when($driverId !== '', fn ($qq) => $qq->where('drv_driver_id', $driverId))
+            ->when(
+                in_array($closeType, [Spk::CLOSE_TYPE_NORMAL, Spk::CLOSE_TYPE_REQUEST], true),
+                fn ($qq) => $qq->where('drv_close_type', $closeType)
+            )
             ->when($q !== '', fn ($qq) => $qq->where(function ($w) use ($q) {
                 $w->where('drv_spk_code', 'like', "%{$q}%")
                   ->orWhere('drv_tr_dn_finalcode', 'like', "%{$q}%");
@@ -486,7 +492,7 @@ class DispatcherDashboardController extends Controller
 
         // Pagination terlebih dahulu agar buildTracking hanya menghitung halaman aktif.
         $paginator = (clone $base)
-            ->with(['driver', 'fromLonglat', 'destLonglat',
+            ->with(['driver', 'fromLonglat', 'destLonglat', 'closedViaRequest',
                     'events' => fn ($q) => $q->orderBy('rec_datecreated')])
             ->orderByDesc('drv_spk_date')
             ->paginate($perPage)
@@ -616,14 +622,15 @@ class DispatcherDashboardController extends Controller
             ->get();
 
         return view('driver_hub::dispatcher.completed', [
-            'spks'     => $paginator,
-            'summary'  => $summary,
-            'phases'   => $phaseLabels,
-            'from'     => $from,
-            'to'       => $to,
-            'q'        => $q,
-            'driverId' => $driverId,
-            'drivers'  => $completedDrivers,
+            'spks'      => $paginator,
+            'summary'   => $summary,
+            'phases'    => $phaseLabels,
+            'from'      => $from,
+            'to'        => $to,
+            'q'         => $q,
+            'driverId'  => $driverId,
+            'closeType' => $closeType,
+            'drivers'   => $completedDrivers,
         ]);
     }
 
@@ -631,10 +638,24 @@ class DispatcherDashboardController extends Controller
      * Halaman tracking durasi SPK per fase (versi full page, fallback non-JS).
      * Menampilkan tabel SPK dengan durasi tiap fase + fase terlama.
      * Filter via query string (sama dengan export()).
+     *
+     * Tabel dipaginate (10/halaman) dari $rows yang sudah dihitung buildTracking()
+     * — tanpa query DB kedua — karena summary/rata-rata fase di atas tabel tetap
+     * butuh menghitung atas seluruh hasil filter, bukan cuma halaman aktif.
      */
     public function tracking(Request $request)
     {
         [$from, $to, $rows, $phases, $summary] = $this->buildTracking($request);
+
+        $perPage = 10;
+        $page    = max(1, (int) $request->query('page', 1));
+        $paginatedRows = new LengthAwarePaginator(
+            $rows->forPage($page, $perPage)->values(),
+            $rows->count(),
+            $perPage,
+            $page,
+            ['path' => $request->url(), 'query' => $request->query()],
+        );
 
         $driverList = User::where('usr_rolecode', 'driver')
             ->where('rec_status', 1)
@@ -643,7 +664,7 @@ class DispatcherDashboardController extends Controller
             ->get();
 
         return view('driver_hub::dispatcher.tracking', [
-            'rows'       => $rows,
+            'rows'       => $paginatedRows,
             'phases'     => array_keys($phases),
             'summary'    => $summary,
             'from'       => $from,
@@ -652,6 +673,7 @@ class DispatcherDashboardController extends Controller
             'filters'    => [
                 'status'    => $request->query('status'),
                 'driver_id' => $request->query('driver_id'),
+                'q'         => $request->query('q'),
             ],
         ]);
     }
@@ -760,6 +782,13 @@ class DispatcherDashboardController extends Controller
             ->whereBetween('drv_spk_date', [$from, $to])
             ->when($request->filled('status'), fn ($q) => $q->where('drv_status', $request->query('status')))
             ->when($request->filled('driver_id'), fn ($q) => $q->where('drv_driver_id', $request->query('driver_id')))
+            ->when($request->filled('q'), function ($query) use ($request) {
+                $term = trim((string) $request->query('q'));
+                $query->where(function ($w) use ($term) {
+                    $w->where('drv_spk_code', 'like', "%{$term}%")
+                      ->orWhere('drv_tr_dn_finalcode', 'like', "%{$term}%");
+                });
+            })
             ->orderByDesc('drv_spk_date')
             ->get();
 
