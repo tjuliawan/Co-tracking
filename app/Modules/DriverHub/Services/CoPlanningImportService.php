@@ -27,8 +27,17 @@ class CoPlanningImportService
      * Peta: nama header Excel (dinormalisasi — lihat normalizeHeader())
      * → kolom internal. Pencocokan by NAMA kolom, bukan posisi — tahan
      * kalau urutan kolom di file client berubah.
+     *
+     * Dua format mentahan client didukung sekaligus, dibedakan otomatis
+     * lewat kolom mana yang ketemu di header (lihat detectFormat()):
+     *  - "TUA": Source Name/Dest Name/Planned PickUp/dst (yang sudah ada).
+     *  - "TIV": PK/Order Release ID/Dispatch No/dst — beberapa kolomnya
+     *    konsepnya sama dengan TUA jadi dipetakan ke kolom yang SUDAH ADA
+     *    (Shipment Id, Source/Dest Name, Order Type, Pickup Date/Window),
+     *    sisanya kolom baru murni milik TIV.
      */
     private const HEADER_MAP = [
+        // ===== Format TUA =====
         'sourcename'        => 'drv_source_name',
         'destname'          => 'drv_dest_name',
         'plannedpickup'     => 'drv_planned_pickup',
@@ -44,6 +53,37 @@ class CoPlanningImportService
         'lokasi'            => 'drv_lokasi',
         'ket'               => 'drv_keterangan',
         'keterangan'        => 'drv_keterangan',
+
+        // ===== Format TIV — konsep sama dengan TUA, pakai kolom yang sudah ada =====
+        'orderreleaseid'          => 'drv_order_id',
+        'earlypickupdate'         => 'drv_planned_pickup',
+        'pickupwindow'            => 'drv_planned_window',
+        'sourcelocationname'      => 'drv_source_name',
+        'destinationlocationname' => 'drv_dest_name',
+
+        // ===== Format TIV — kolom baru, tidak ada padanan di TUA =====
+        'pk'                     => 'drv_pk',
+        'sostono'                => 'drv_so_sto_no',
+        'dispatchno'             => 'drv_dispatch_no',
+        'indicator'              => 'drv_indicator',
+        'latepickupdate'         => 'drv_late_pickup',
+        'movementtype'           => 'drv_movement_type',
+        'sourcelocationid'       => 'drv_source_location_id',
+        'destinationlocationid'  => 'drv_dest_location_id',
+        'cancellationreason'     => 'drv_cancellation_reason',
+        'serviceproviderid'      => 'drv_service_provider_id',
+        'transportername'        => 'drv_transporter_name',
+        'equipmentgroupid'       => 'drv_equipment_group_id',
+        'deliverytype'           => 'drv_delivery_type',
+        'totalitempackagecount'  => 'drv_total_item_package_count',
+        'insertuser'             => 'drv_insert_user',
+        'domainname'             => 'drv_domain_name',
+    ];
+
+    /** Kolom yang HANYA ada di format TIV — dipakai detectFormat(). */
+    private const TIV_MARKER_COLUMNS = [
+        'drv_pk', 'drv_dispatch_no', 'drv_so_sto_no', 'drv_service_provider_id',
+        'drv_transporter_name', 'drv_equipment_group_id', 'drv_delivery_type',
     ];
 
     /**
@@ -58,20 +98,23 @@ class CoPlanningImportService
         string $periodEnd,
     ): array {
         $sheet = IOFactory::load($file->getRealPath())->getActiveSheet();
-        $rows = $this->readRows($sheet);
+        $colMap = $this->buildColumnMap($sheet);
+        $format = $this->detectFormat($colMap);
+        $rows = $this->readRows($sheet, $colMap);
 
-        return DB::transaction(function () use ($rows, $file, $actor, $areaCode, $comCode, $periodStart, $periodEnd) {
+        return DB::transaction(function () use ($rows, $file, $actor, $areaCode, $comCode, $periodStart, $periodEnd, $format) {
             $header = CoplanImportHeader::create([
-                'drv_batch_code'   => $this->generateBatchCode(),
-                'drv_file_name'    => $file->getClientOriginalName(),
-                'drv_total_rows'   => 0,
-                'drv_period_start' => $periodStart,
-                'drv_period_end'   => $periodEnd,
-                'rec_status'       => 1,
-                'rec_areacode'     => $areaCode,
-                'rec_comcode'      => $comCode,
-                'rec_usercreated'  => $actor,
-                'rec_userupdated'  => $actor,
+                'drv_batch_code'    => $this->generateBatchCode(),
+                'drv_source_format' => $format,
+                'drv_file_name'     => $file->getClientOriginalName(),
+                'drv_total_rows'    => 0,
+                'drv_period_start'  => $periodStart,
+                'drv_period_end'    => $periodEnd,
+                'rec_status'        => 1,
+                'rec_areacode'      => $areaCode,
+                'rec_comcode'       => $comCode,
+                'rec_usercreated'   => $actor,
+                'rec_userupdated'   => $actor,
             ]);
 
             $inserted = 0;
@@ -102,22 +145,17 @@ class CoPlanningImportService
     }
 
     /**
-     * Baca semua baris data (setelah header) jadi array kolom internal →
-     * nilai apa adanya. Sel dibaca satu-satu (bukan lewat rangeToArray)
-     * supaya sel bertipe tanggal Excel bisa dideteksi eksplisit
-     * (Date::isDateTime) dan selalu diformat konsisten "d/m/Y" — tidak
-     * bergantung pada number-format string cell yang bisa bervariasi
-     * antar file client (General/ISO/dd-mm-yyyy/dst).
+     * Baris 1 = header — cocokkan tiap kolom ke drv_* internal via
+     * HEADER_MAP. Dipisah dari readRows() supaya hasilnya (colMap) bisa
+     * dipakai dua kali: deteksi format (detectFormat()) DAN baca baris data.
      *
-     * @return array<int, array<string, string|float|null>>
+     * @return array<int, string> index kolom (1-based) → drv_* key
      */
-    private function readRows(Worksheet $sheet): array
+    private function buildColumnMap(Worksheet $sheet): array
     {
-        $highestRow = $sheet->getHighestDataRow();
         $highestColIndex = Coordinate::columnIndexFromString($sheet->getHighestDataColumn());
 
-        // Baris 1 = header — cocokkan tiap kolom ke drv_* internal.
-        $colMap = []; // index kolom (1-based) → drv_* key
+        $colMap = [];
         for ($c = 1; $c <= $highestColIndex; $c++) {
             $label = (string) $sheet->getCell([$c, 1])->getValue();
             $key = self::HEADER_MAP[$this->normalizeHeader($label)] ?? null;
@@ -125,6 +163,40 @@ class CoPlanningImportService
                 $colMap[$c] = $key;
             }
         }
+
+        return $colMap;
+    }
+
+    /**
+     * File "TUA" dan "TIV" dibedakan otomatis dari kolom mana yang ketemu
+     * di header — kalau ada minimal 1 kolom yang HANYA ada di TIV
+     * (TIV_MARKER_COLUMNS), file ini pasti hasil export TIV.
+     */
+    private function detectFormat(array $colMap): string
+    {
+        foreach (self::TIV_MARKER_COLUMNS as $marker) {
+            if (in_array($marker, $colMap, true)) {
+                return CoplanImportHeader::FORMAT_TIV;
+            }
+        }
+
+        return CoplanImportHeader::FORMAT_TUA;
+    }
+
+    /**
+     * Baca semua baris data (setelah header) jadi array kolom internal →
+     * nilai apa adanya. Sel dibaca satu-satu (bukan lewat rangeToArray)
+     * supaya sel bertipe tanggal Excel bisa dideteksi eksplisit
+     * (Date::isDateTime) dan selalu diformat konsisten "d/m/Y" — tidak
+     * bergantung pada number-format string cell yang bisa bervariasi
+     * antar file client (General/ISO/dd-mm-yyyy/dst).
+     *
+     * @param  array<int, string>  $colMap
+     * @return array<int, array<string, string|float|int|null>>
+     */
+    private function readRows(Worksheet $sheet, array $colMap): array
+    {
+        $highestRow = $sheet->getHighestDataRow();
 
         $rows = [];
         for ($r = 2; $r <= $highestRow; $r++) {
@@ -150,10 +222,15 @@ class CoPlanningImportService
         return preg_replace('/[^a-z0-9]/', '', strtolower(trim($label))) ?? '';
     }
 
-    private function cellValue(Cell $cell, string $key): string|float|null
+    private function cellValue(Cell $cell, string $key): string|float|int|null
     {
         if ($key === 'drv_planned_qty') {
             return $this->toDecimalOrNull(trim((string) $cell->getCalculatedValue()));
+        }
+
+        if ($key === 'drv_total_item_package_count') {
+            $qty = $this->toDecimalOrNull(trim((string) $cell->getCalculatedValue()));
+            return $qty === null ? null : (int) round($qty);
         }
 
         if (ExcelDate::isDateTime($cell)) {

@@ -24,7 +24,7 @@
 
 <div class="bg-white rounded-2xl border border-ink-200 shadow-card overflow-hidden mb-6">
     <div class="px-4 sm:px-5 py-3 border-b border-ink-200 font-medium text-ink-800">Unggah Versi Baru</div>
-    <form method="POST" action="{{ route('driver-hub.web.app-versions.store') }}" enctype="multipart/form-data"
+    <form method="POST" action="{{ route('driver-hub.web.app-versions.store') }}"
           class="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-start">
         @csrf
         <div class="lg:col-span-3">
@@ -41,8 +41,11 @@
                    placeholder="mis. 1.3.0" class="w-full text-sm py-2">
         </div>
         <div class="lg:col-span-6">
-            <label class="block text-xs font-medium text-ink-600 mb-1">File APK</label>
-            <input type="file" name="apk_file" accept=".apk" required class="w-full text-sm py-1.5">
+            <label class="block text-xs font-medium text-ink-600 mb-1">Download URL</label>
+            <input type="url" name="drv_download_url" maxlength="500" required
+                   value="{{ old('drv_download_url') }}"
+                   placeholder="https://server-kamu.com/apk/coatracking-v3.apk" class="w-full text-sm py-2">
+            <p class="text-[11px] text-ink-400 mt-1">Link langsung ke file .apk — upload file APK-nya sendiri ke hosting/server (FTP, cloud storage, dsb), lalu tempel link-nya di sini. Bukan upload lewat form ini.</p>
         </div>
         <div class="lg:col-span-9">
             <label class="block text-xs font-medium text-ink-600 mb-1">Catatan Rilis (opsional, tampil ke driver)</label>
@@ -84,6 +87,10 @@
                             @if ($loop->first)
                                 <span class="inline-block mt-1 text-[11px] bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full font-medium">Versi aktif terbaru</span>
                             @endif
+                            <div class="mt-1">
+                                <a href="{{ $v->drv_download_url }}" target="_blank" rel="noopener"
+                                   class="text-[11px] text-brand-600 hover:underline break-all">{{ $v->drv_download_url }}</a>
+                            </div>
                         </td>
                         <td class="px-4 py-2.5 text-ink-600 max-w-xs">{{ $v->drv_release_notes ?: '-' }}</td>
                         <td class="px-4 py-2.5">

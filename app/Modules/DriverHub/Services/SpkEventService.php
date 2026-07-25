@@ -15,8 +15,9 @@ use Illuminate\Validation\ValidationException;
  * (ScanOpenSpkService / ScanCloseSpkService).
  *
  * Event lapangan:
- *   - arrived_pabrik (radius 500 m vs titik ASAL  / drv_from_code)
- *   - loaded         (radius 500 m vs titik ASAL) → status → 'in_progress'
+ *   - arrived_pabrik (radius 500 m vs titik ASAL  / drv_from_code) → status → 'in_progress'
+ *   - loaded         (radius 500 m vs titik ASAL) → status → 'in_progress' (fallback,
+ *                      untuk rute dinamis yang skip arrived_pabrik — lihat scanPointIsOrigin)
  *   - arrived_spbu   (radius 500 m vs titik SPBU dari route)        [opsional]
  *   - left_spbu      (radius 500 m vs titik SPBU; butuh BBM submit) [opsional]
  *   - arrived_depo   (radius 500 m vs titik TUJUAN / drv_dest_code)
@@ -25,8 +26,8 @@ use Illuminate\Validation\ValidationException;
  * State machine — bercabang sesuai ada/tidaknya SPBU di route:
  *
  *   Tanpa SPBU:
- *     (accepted,    scan_open)      → arrived_pabrik
- *     (accepted,    arrived_pabrik) → loaded         ⤳ status='in_progress'
+ *     (accepted,    scan_open)      → arrived_pabrik ⤳ status='in_progress'
+ *     (in_progress, arrived_pabrik) → loaded
  *     (in_progress, loaded)         → arrived_depo
  *     (in_progress, arrived_depo)   → unloaded
  *     (in_progress, unloaded)       → scan_close (ScanCloseSpkService)
@@ -152,7 +153,11 @@ class SpkEventService
             $actor    = (string) ($data['actor_loginname'] ?? 'driver');
             $destCode = $longlat->drv_code_longlat;
 
-            if ($event === 'loaded' && $lockedSpk->drv_status !== Spk::STATUS_IN_PROGRESS) {
+            // Trip dianggap "berjalan" begitu driver konfirmasi event lapangan
+            // PERTAMA setelah scan_open — biasanya arrived_pabrik (konfirmasi
+            // sampai di pabrik), tapi 'loaded' tetap dijaga sebagai fallback
+            // untuk rute dinamis yang skip arrived_pabrik (scanPointIsOrigin).
+            if (in_array($event, ['arrived_pabrik', 'loaded'], true) && $lockedSpk->drv_status !== Spk::STATUS_IN_PROGRESS) {
                 $lockedSpk->drv_status      = Spk::STATUS_IN_PROGRESS;
                 $lockedSpk->rec_userupdated = $actor;
                 $lockedSpk->save();
@@ -221,8 +226,12 @@ class SpkEventService
             $scanPointIsOrigin && $status === Spk::STATUS_ACCEPTED && $lastE === 'scan_open' => 'loaded',
 
             // ── Rute reguler: POOL → PABRIK → … ────────────────────────────────────────────
+            // NB: lastE === 'arrived_pabrik' bisa muncul dengan status 'accepted'
+            // (baris lama, sebelum status di-flip di event ini) ATAU 'in_progress'
+            // (baris baru — status sudah di-flip begitu arrived_pabrik dikonfirmasi).
             $status === Spk::STATUS_ACCEPTED    && $lastE === 'scan_open'      => 'arrived_pabrik',
-            $status === Spk::STATUS_ACCEPTED    && $lastE === 'arrived_pabrik' => 'loaded',
+            in_array($status, [Spk::STATUS_ACCEPTED, Spk::STATUS_IN_PROGRESS], true)
+                && $lastE === 'arrived_pabrik' => 'loaded',
 
             // ── Cabang C: SPBU SETELAH DEPO ─────────────────────────────
             $spbuAfterDepo && $status === Spk::STATUS_IN_PROGRESS && $lastE === 'loaded'       => 'arrived_depo',

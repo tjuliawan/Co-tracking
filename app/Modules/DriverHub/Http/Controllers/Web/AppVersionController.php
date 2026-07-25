@@ -8,7 +8,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -33,22 +33,19 @@ class AppVersionController extends Controller
         $data = $request->validate([
             'drv_version_code'   => ['required', 'integer', 'min:1', 'unique:drv_app_versions,drv_version_code'],
             'drv_version_name'   => ['required', 'string', 'max:20'],
-            'apk_file'           => ['required', 'file', 'mimes:apk', 'max:204800'], // 200 MB
+            'drv_download_url'   => ['required', 'string', 'max:500', 'url', 'ends_with:.apk'],
             'drv_release_notes'  => ['nullable', 'string', 'max:2000'],
             'drv_force_update'   => ['nullable', 'boolean'],
         ], [
-            'drv_version_code.unique' => 'Version code ini sudah pernah diunggah.',
-            'apk_file.mimes'          => 'File harus berformat .apk.',
+            'drv_version_code.unique'    => 'Version code ini sudah pernah diunggah.',
+            'drv_download_url.url'       => 'Download URL harus link yang valid (https://...).',
+            'drv_download_url.ends_with' => 'Download URL harus mengarah langsung ke file .apk.',
         ]);
-
-        $file     = $request->file('apk_file');
-        $filename = 'coatracking-v' . $data['drv_version_code'] . '-' . $data['drv_version_name'] . '.apk';
-        $path     = $file->storeAs('app-releases', $filename, 'public');
 
         $version = AppVersion::create([
             'drv_version_code'  => $data['drv_version_code'],
             'drv_version_name'  => $data['drv_version_name'],
-            'drv_apk_path'      => $path,
+            'drv_download_url'  => $data['drv_download_url'],
             'drv_release_notes' => $data['drv_release_notes'] ?? null,
             'drv_force_update'  => $request->boolean('drv_force_update'),
             'rec_usercreated'   => Auth::guard('drvhub_web')->user()->usr_loginname,
@@ -71,7 +68,6 @@ class AppVersionController extends Controller
 
         $version = AppVersion::findOrFail($id);
 
-        Storage::disk('public')->delete($version->drv_apk_path);
         AuditLog::log('delete_app_version', $version, [
             'drv_version_code' => $version->drv_version_code,
         ], null);

@@ -119,6 +119,11 @@
                            class="w-full border border-ink-200 rounded-lg text-sm py-1.5 px-3 focus:border-brand-400 focus:ring-1 focus:ring-brand-200 outline-none">
                 </div>
                 <div class="w-full sm:w-auto flex-1 min-w-[150px]">
+                    <label class="block text-[10px] font-semibold text-ink-500 uppercase tracking-wider mb-1">Nama</label>
+                    <input type="text" name="f_nama" value="{{ request('f_nama') }}" placeholder="Cari Source/Dest Name..."
+                           class="w-full border border-ink-200 rounded-lg text-sm py-1.5 px-3 focus:border-brand-400 focus:ring-1 focus:ring-brand-200 outline-none">
+                </div>
+                <div class="w-full sm:w-auto flex-1 min-w-[150px]">
                     <label class="block text-[10px] font-semibold text-ink-500 uppercase tracking-wider mb-1">Lokasi</label>
                     <input type="text" name="f_lokasi" value="{{ request('f_lokasi') }}" placeholder="Cari lokasi..."
                            class="w-full border border-ink-200 rounded-lg text-sm py-1.5 px-3 focus:border-brand-400 focus:ring-1 focus:ring-brand-200 outline-none">
@@ -132,7 +137,7 @@
                     <button type="submit" class="bg-white border border-ink-200 text-ink-700 hover:bg-ink-50 hover:text-ink-900 px-4 py-1.5 rounded-lg text-sm font-medium transition-colors shadow-sm">
                         Filter
                     </button>
-                    @if(request()->hasAny(['f_format', 'f_window', 'f_lokasi', 'f_shipment']))
+                    @if(request()->hasAny(['f_format', 'f_window', 'f_lokasi', 'f_nama', 'f_shipment']))
                         <a href="{{ route('driver-hub.web.coplanning.show', $batch->id) }}" class="text-xs text-ink-500 hover:text-ink-700 underline px-2">Reset</a>
                     @endif
                 </div>
@@ -145,25 +150,71 @@
                 <p class="text-sm">Tidak ada baris data pada batch ini.</p>
             </div>
         @else
+        @php
+            if (!function_exists('sortableHeader')) {
+                function sortableHeader($label, $column) {
+                    $sortBy = request('sort_by', 'id');
+                    $sortDir = request('sort_dir', 'asc');
+                    $newDir = ($sortBy === $column && $sortDir === 'asc') ? 'desc' : 'asc';
+                    $url = request()->fullUrlWithQuery(['sort_by' => $column, 'sort_dir' => $newDir]);
+                    
+                    $icon = '';
+                    if ($sortBy === $column) {
+                        $icon = $sortDir === 'asc' ? ' &uarr;' : ' &darr;';
+                    }
+                    
+                    return "<a href=\"{$url}\" class=\"hover:text-brand-600 block\">{$label}{$icon}</a>";
+                }
+            }
+        @endphp
         <div class="overflow-x-auto">
             <table class="w-full text-sm">
                 <thead class="bg-ink-50 text-ink-600 text-xs uppercase tracking-wide sticky top-0 z-[1]">
+                    @if ($batch->drv_source_format === 'tiv')
                     <tr>
-                        <th class="px-3 py-2 text-left whitespace-nowrap">Status</th>
-                        <th class="px-3 py-2 text-left whitespace-nowrap">Source Name</th>
-                        <th class="px-3 py-2 text-left whitespace-nowrap">Dest Name</th>
-                        <th class="px-3 py-2 text-left whitespace-nowrap">Planned PickUp</th>
-                        <th class="px-3 py-2 text-left whitespace-nowrap">Order Id</th>
-                        <th class="px-3 py-2 text-left whitespace-nowrap">Shipment Id</th>
-                        <th class="px-3 py-2 text-left whitespace-nowrap">Planned Window</th>
-                        <th class="px-3 py-2 text-left whitespace-nowrap">Material Desc</th>
-                        <th class="px-3 py-2 text-left whitespace-nowrap">Order Type</th>
-                        <th class="px-3 py-2 text-left whitespace-nowrap">Truck Type</th>
-                        <th class="px-3 py-2 text-right whitespace-nowrap">Planned Qty</th>
-                        <th class="px-3 py-2 text-left whitespace-nowrap">No Pol</th>
-                        <th class="px-3 py-2 text-left whitespace-nowrap">Lokasi</th>
-                        <th class="px-3 py-2 text-left whitespace-nowrap">Keterangan</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Status', 'id') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('PK', 'drv_pk') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Order Release Id', 'drv_order_id') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Shipment Id', 'drv_shipment_id') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('SO/STO No', 'drv_so_sto_no') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Dispatch No', 'drv_dispatch_no') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Indicator', 'drv_indicator') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Early Pickup Date', 'drv_planned_pickup') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Late Pickup Date', 'drv_late_pickup') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Pick Up Window', 'drv_planned_window') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Movement Type', 'drv_movement_type') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Source Location Id', 'drv_source_location_id') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Source Location Name', 'drv_source_name') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Dest Location Id', 'drv_dest_location_id') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Dest Location Name', 'drv_dest_name') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Order Type', 'drv_order_type') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Cancellation Reason', 'drv_cancellation_reason') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Service Provider Id', 'drv_service_provider_id') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Transporter Name', 'drv_transporter_name') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Equipment Group Id', 'drv_equipment_group_id') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Delivery Type', 'drv_delivery_type') !!}</th>
+                        <th class="px-3 py-2 text-right whitespace-nowrap">{!! sortableHeader('Total Item Package Count', 'drv_total_item_package_count') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Insert User', 'drv_insert_user') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Domain Name', 'drv_domain_name') !!}</th>
                     </tr>
+                    @else
+                    <tr>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Status', 'id') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Source Name', 'drv_source_name') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Dest Name', 'drv_dest_name') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Planned PickUp', 'drv_planned_pickup') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Order Id', 'drv_order_id') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Shipment Id', 'drv_shipment_id') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Planned Window', 'drv_planned_window') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Material Desc', 'drv_material_desc') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Order Type', 'drv_order_type') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Truck Type', 'drv_truck_type') !!}</th>
+                        <th class="px-3 py-2 text-right whitespace-nowrap">{!! sortableHeader('Planned Qty', 'drv_planned_qty') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('No Pol', 'drv_no_pol') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Lokasi', 'drv_lokasi') !!}</th>
+                        <th class="px-3 py-2 text-left whitespace-nowrap">{!! sortableHeader('Keterangan', 'drv_keterangan') !!}</th>
+                    </tr>
+                    @endif
                 </thead>
                 <tbody class="divide-y divide-ink-100">
                     @foreach ($rows as $r)
@@ -202,19 +253,45 @@
                                     </span>
                                 @endif
                             </td>
-                            <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_source_name ?: '—' }}</td>
-                            <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_dest_name ?: '—' }}</td>
-                            <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_planned_pickup ?: '—' }}</td>
-                            <td class="px-3 py-2 font-mono whitespace-nowrap">{{ $r->drv_order_id ?: '—' }}</td>
-                            <td class="px-3 py-2 font-mono whitespace-nowrap">{{ $r->drv_shipment_id ?: '—' }}</td>
-                            <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_planned_window ?: '—' }}</td>
-                            <td class="px-3 py-2">{{ $r->drv_material_desc ?: '—' }}</td>
-                            <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_order_type ?: '—' }}</td>
-                            <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_truck_type ?: '—' }}</td>
-                            <td class="px-3 py-2 text-right whitespace-nowrap">{{ $r->drv_planned_qty !== null ? number_format((float) $r->drv_planned_qty, 0) : '—' }}</td>
-                            <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_no_pol ?: '—' }}</td>
-                            <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_lokasi ?: '—' }}</td>
-                            <td class="px-3 py-2">{{ $r->drv_keterangan ?: '—' }}</td>
+                            @if ($batch->drv_source_format === 'tiv')
+                                <td class="px-3 py-2 font-mono whitespace-nowrap">{{ $r->drv_pk ?: '—' }}</td>
+                                <td class="px-3 py-2 font-mono whitespace-nowrap">{{ $r->drv_order_id ?: '—' }}</td>
+                                <td class="px-3 py-2 font-mono whitespace-nowrap">{{ $r->drv_shipment_id ?: '—' }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_so_sto_no ?: '—' }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_dispatch_no ?: '—' }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_indicator ?: '—' }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_planned_pickup ?: '—' }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_late_pickup ?: '—' }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_planned_window ?: '—' }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_movement_type ?: '—' }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_source_location_id ?: '—' }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_source_name ?: '—' }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_dest_location_id ?: '—' }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_dest_name ?: '—' }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_order_type ?: '—' }}</td>
+                                <td class="px-3 py-2">{{ $r->drv_cancellation_reason ?: '—' }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_service_provider_id ?: '—' }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_transporter_name ?: '—' }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_equipment_group_id ?: '—' }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_delivery_type ?: '—' }}</td>
+                                <td class="px-3 py-2 text-right whitespace-nowrap">{{ $r->drv_total_item_package_count !== null ? number_format((int) $r->drv_total_item_package_count) : '—' }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_insert_user ?: '—' }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_domain_name ?: '—' }}</td>
+                            @else
+                                <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_source_name ?: '—' }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_dest_name ?: '—' }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_planned_pickup ?: '—' }}</td>
+                                <td class="px-3 py-2 font-mono whitespace-nowrap">{{ $r->drv_order_id ?: '—' }}</td>
+                                <td class="px-3 py-2 font-mono whitespace-nowrap">{{ $r->drv_shipment_id ?: '—' }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_planned_window ?: '—' }}</td>
+                                <td class="px-3 py-2">{{ $r->drv_material_desc ?: '—' }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_order_type ?: '—' }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_truck_type ?: '—' }}</td>
+                                <td class="px-3 py-2 text-right whitespace-nowrap">{{ $r->drv_planned_qty !== null ? number_format((float) $r->drv_planned_qty, 0) : '—' }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_no_pol ?: '—' }}</td>
+                                <td class="px-3 py-2 whitespace-nowrap">{{ $r->drv_lokasi ?: '—' }}</td>
+                                <td class="px-3 py-2">{{ $r->drv_keterangan ?: '—' }}</td>
+                            @endif
                         </tr>
                     @endforeach
                 </tbody>

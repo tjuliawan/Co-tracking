@@ -1,6 +1,6 @@
 # Dokumentasi Driver_Hub untuk BookStack
 
-Folder ini berisi 14 file Markdown, masing-masing dirancang menjadi **satu Chapter** di BookStack, mendokumentasikan modul `app/Modules/DriverHub` berdasarkan alur bisnis/fitur (bukan struktur kode).
+Folder ini berisi 15 file Markdown, masing-masing dirancang menjadi **satu Chapter** di BookStack, mendokumentasikan modul `app/Modules/DriverHub` berdasarkan alur bisnis/fitur (bukan struktur kode).
 
 ## Cara import ke BookStack
 
@@ -10,7 +10,7 @@ BookStack punya hierarki: **Shelf → Book → Chapter → Page**. Rekomendasi s
 2. Untuk tiap file di folder ini, buat satu **Chapter** baru di dalam Book tersebut, judul chapter mengikuti heading `#` di baris pertama file (mis. file `03-siklus-hidup-spk.md` → chapter **"Siklus Hidup SPK (Rute Reguler)"**).
 3. Di dalam tiap chapter, buat satu **Page**, lalu di editor page pilih mode **Markdown** dan paste seluruh isi file. BookStack akan merender heading, tabel, dan blok kode Mermaid (```mermaid) secara otomatis kalau plugin/pengaturan Mermaid diaktifkan — kalau tidak, diagram tetap terbaca sebagai kode blok biasa.
 4. Kalau ingin memecah satu chapter jadi beberapa page (BookStack mendukung banyak page per chapter), potong file berdasarkan heading `##` — tiap `##` bisa jadi satu page terpisah, dengan heading `#` chapter tetap jadi judul chapter.
-5. Urutkan chapter sesuai angka di nama file (00 → 13) supaya alur baca runtut dari arsitektur → alur bisnis → referensi teknis → panduan pengguna.
+5. Urutkan chapter sesuai angka di nama file (00 → 14) supaya alur baca runtut dari arsitektur → alur bisnis → referensi teknis → panduan pengguna.
 
 ## Daftar file / chapter
 
@@ -30,6 +30,7 @@ BookStack punya hierarki: **Shelf → Book → Chapter → Page**. Rekomendasi s
 | `11-audit-log-background-jobs.md` | Audit Log & Background Jobs |
 | `12-referensi-api.md` | Referensi API (Mobile Driver) |
 | `13-panduan-pengguna.md` | Panduan Pengguna (Operasional Harian) |
+| `14-rilis-apk-in-app-update.md` | Rilis APK Driver (In-App Update) |
 
 ## Catatan sumber
 

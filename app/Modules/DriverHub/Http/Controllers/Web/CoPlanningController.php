@@ -84,6 +84,23 @@ class CoPlanningController extends Controller
             ->with('success', $msg);
     }
 
+    /**
+     * Whitelist kolom yang boleh dipakai sort_by — jangan pernah teruskan
+     * input request mentah ke orderBy() (kolom nonexistent bikin 500 dari
+     * DB, bukan celah injeksi karena Laravel escape identifier, tapi tetap
+     * bisa crash-kan halaman dari URL yang diutak-atik).
+     */
+    private const SORTABLE_COLUMNS = [
+        'id', 'drv_pk', 'drv_order_id', 'drv_shipment_id', 'drv_so_sto_no',
+        'drv_dispatch_no', 'drv_indicator', 'drv_planned_pickup', 'drv_late_pickup',
+        'drv_planned_window', 'drv_movement_type', 'drv_source_location_id',
+        'drv_source_name', 'drv_dest_location_id', 'drv_dest_name', 'drv_order_type',
+        'drv_cancellation_reason', 'drv_service_provider_id', 'drv_transporter_name',
+        'drv_equipment_group_id', 'drv_delivery_type', 'drv_total_item_package_count',
+        'drv_insert_user', 'drv_domain_name', 'drv_material_desc', 'drv_truck_type',
+        'drv_planned_qty', 'drv_no_pol', 'drv_lokasi', 'drv_keterangan',
+    ];
+
     public function show(Request $request, int $id): View
     {
         $batch = CoplanImportHeader::findOrFail($id);
@@ -91,7 +108,14 @@ class CoPlanningController extends Controller
         $fFormat = $request->query('f_format');
         $fWindow = $request->query('f_window');
         $fLokasi = $request->query('f_lokasi');
+        $fNama = $request->query('f_nama');
         $fShipment = $request->query('f_shipment');
+
+        $sortBy = $request->query('sort_by', 'id');
+        if (! in_array($sortBy, self::SORTABLE_COLUMNS, true)) {
+            $sortBy = 'id';
+        }
+        $sortDir = strtolower((string) $request->query('sort_dir', 'asc')) === 'desc' ? 'desc' : 'asc';
 
         $rows = $batch->details()
             ->when($fFormat, function ($q) use ($fFormat) {
@@ -103,8 +127,14 @@ class CoPlanningController extends Controller
             })
             ->when($fWindow, fn ($q) => $q->where('drv_planned_window', $fWindow))
             ->when($fLokasi, fn ($q) => $q->where('drv_lokasi', 'like', "%{$fLokasi}%"))
+            ->when($fNama, function ($q) use ($fNama) {
+                $q->where(function ($q2) use ($fNama) {
+                    $q2->where('drv_source_name', 'like', "%{$fNama}%")
+                       ->orWhere('drv_dest_name', 'like', "%{$fNama}%");
+                });
+            })
             ->when($fShipment, fn ($q) => $q->where('drv_shipment_id', 'like', "%{$fShipment}%"))
-            ->orderBy('id')
+            ->orderBy($sortBy, $sortDir)
             ->paginate(10)
             ->withQueryString();
 

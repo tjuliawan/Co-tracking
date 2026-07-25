@@ -45,7 +45,31 @@ Validation error Laravel bawaan (HTTP 422) mengikuti bentuk `{ "message": "...",
 { "success": true, "data": [{ "cab_code": "JKT01", "cab_desc": "Jakarta Pusat", "cab_compcode": "HGS", "cab_add_city": "Jakarta" }] }
 ```
 
-## 2. Auth
+## 2. Cek Update Aplikasi (public)
+
+Dicek di splash screen Android, **sebelum** login. Detail lengkap fitur ini (upload rilis, alur download+install, konfigurasi build) ada di chapter [14](14-rilis-apk-in-app-update.md).
+
+| Method | Path | Deskripsi |
+|---|---|---|
+| GET | `/app-version` | Ambil data rilis APK terbaru yang terdaftar (dibandingkan Android terhadap `BuildConfig.VERSION_CODE`) |
+
+```json
+// GET /app-version — ada rilis terdaftar
+// apk_url = persis "Download URL" yang diisi admin saat upload rilis (chapter 14)
+// — file APK-nya di-host di luar Driver_Hub (server statis sendiri/cloud storage),
+// bukan disimpan oleh aplikasi ini.
+{ "success": true, "data": {
+  "version_code": 3, "version_name": "1.2.0",
+  "apk_url": "https://cdn-kamu.com/releases/coatracking-v3-1.2.0.apk",
+  "release_notes": "Perbaikan bug scanner kamera, tambah fitur X.",
+  "force_update": false
+} }
+
+// GET /app-version — belum ada rilis terdaftar sama sekali
+{ "success": true, "data": null, "message": "Belum ada rilis APK terdaftar." }
+```
+
+## 3. Auth
 
 ### `POST /auth/register` (public)
 
@@ -101,7 +125,7 @@ Error: `401` username/password salah · `403` akun nonaktif atau bukan role driv
 { "new_password": "passwordBaru123" }
 ```
 
-## 3. SPK
+## 4. SPK
 
 Semua endpoint di bawah **protected**.
 
@@ -229,7 +253,7 @@ Idempoten — kalau sudah ada permintaan `pending`, request baru mengembalikan y
 } }
 ```
 
-## 4. HTTP status codes
+## 5. HTTP status codes
 
 | Code | Arti |
 |---|---|
@@ -242,12 +266,13 @@ Idempoten — kalau sudah ada permintaan `pending`, request baru mengembalikan y
 | 429 | Rate limit terlampaui |
 | 500 | Server error |
 
-## 5. Ringkasan endpoint
+## 6. Ringkasan endpoint
 
 | Method | Path | Auth | Chapter terkait |
 |---|---|---|---|
 | GET | `/companies` | public | [01](01-autentikasi.md) |
 | GET | `/branches` | public | [01](01-autentikasi.md) |
+| GET | `/app-version` | public | [14](14-rilis-apk-in-app-update.md) |
 | POST | `/auth/register` | public | [01](01-autentikasi.md) |
 | POST | `/auth/login` | public | [01](01-autentikasi.md) |
 | POST | `/auth/logout` | bearer | [01](01-autentikasi.md) |

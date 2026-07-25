@@ -19,15 +19,23 @@ class CoplanImportDetail extends Model
 
     protected $fillable = [
         'drv_coplan_h_id',
+        // Format "TUA"
         'drv_source_name', 'drv_dest_name', 'drv_planned_pickup',
         'drv_order_id', 'drv_shipment_id', 'drv_planned_window',
         'drv_material_desc', 'drv_order_type', 'drv_truck_type',
         'drv_planned_qty', 'drv_no_pol', 'drv_lokasi', 'drv_keterangan',
+        // Format "TIV" (kolom yang tidak ada padanan di TUA)
+        'drv_pk', 'drv_so_sto_no', 'drv_dispatch_no', 'drv_indicator',
+        'drv_late_pickup', 'drv_movement_type', 'drv_source_location_id',
+        'drv_dest_location_id', 'drv_cancellation_reason', 'drv_service_provider_id',
+        'drv_transporter_name', 'drv_equipment_group_id', 'drv_delivery_type',
+        'drv_total_item_package_count', 'drv_insert_user', 'drv_domain_name',
         'rec_areacode', 'rec_comcode',
     ];
 
     protected $casts = [
-        'drv_planned_qty' => 'decimal:2',
+        'drv_planned_qty'               => 'decimal:2',
+        'drv_total_item_package_count'  => 'integer',
     ];
 
     public function header(): BelongsTo

@@ -17,8 +17,12 @@ class CoplanImportHeader extends Model
     const CREATED_AT = 'rec_datecreated';
     const UPDATED_AT = 'rec_dateupdated';
 
+    /** Format mentahan yang dikenali — dideteksi otomatis saat import, lihat CoPlanningImportService. */
+    public const FORMAT_TUA = 'tua';
+    public const FORMAT_TIV = 'tiv';
+
     protected $fillable = [
-        'drv_batch_code', 'drv_file_name', 'drv_total_rows',
+        'drv_batch_code', 'drv_source_format', 'drv_file_name', 'drv_total_rows',
         'drv_period_start', 'drv_period_end',
         'rec_status', 'rec_areacode', 'rec_comcode',
         'rec_usercreated', 'rec_userupdated',

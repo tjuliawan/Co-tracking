@@ -62,9 +62,12 @@
         <h2 class="text-base font-semibold text-ink-900 mb-1">Kolom yang Dikenali</h2>
         <p class="text-sm text-ink-500 mb-3">
             Baris header (baris pertama) di file Excel dicocokkan by NAMA kolom, jadi urutan kolom bebas.
-            Kolom di luar daftar ini akan diabaikan.
+            Kolom di luar daftar ini akan diabaikan. Ada 2 format mentahan client yang dikenali —
+            <strong>formatnya dideteksi otomatis</strong> dari header file, tidak perlu dipilih manual.
         </p>
-        <ul class="text-xs text-ink-600 space-y-1 list-disc pl-5">
+
+        <p class="text-xs font-semibold text-ink-700 mb-1">Format TUA</p>
+        <ul class="text-xs text-ink-600 space-y-1 list-disc pl-5 mb-4">
             <li><code>Source Name</code></li>
             <li><code>Dest Name</code></li>
             <li><code>Planned PickUp</code></li>
@@ -79,8 +82,35 @@
             <li><code>Lokasi</code></li>
             <li><code>Ket</code> / <code>Keterangan</code></li>
         </ul>
+
+        <p class="text-xs font-semibold text-ink-700 mb-1">Format TIV</p>
+        <ul class="text-xs text-ink-600 space-y-1 list-disc pl-5">
+            <li><code>PK</code></li>
+            <li><code>Order Release ID</code></li>
+            <li><code>Shipment ID</code></li>
+            <li><code>SO/STO No</code></li>
+            <li><code>Dispatch No</code></li>
+            <li><code>Indicator</code></li>
+            <li><code>Early Pickup Date</code></li>
+            <li><code>Late Pickup Date</code></li>
+            <li><code>Pick Up Window</code></li>
+            <li><code>Movement Type</code></li>
+            <li><code>Source Location ID</code> / <code>Source Location Name</code></li>
+            <li><code>Destination Location ID</code> / <code>Destination Location Name</code></li>
+            <li><code>Order Type</code></li>
+            <li><code>Cancellation Reason</code></li>
+            <li><code>Service Provider Id</code></li>
+            <li><code>Transporter Name</code></li>
+            <li><code>Equipment Group ID</code></li>
+            <li><code>Delivery Type</code></li>
+            <li><code>Total Item Package Count</code></li>
+            <li><code>Insert User</code></li>
+            <li><code>Domain Name</code></li>
+        </ul>
+
         <div class="mt-4 text-[11px] text-ink-600 bg-sky-50 border border-sky-200 rounded-lg p-3">
             CO Planning murni alat bantu olah data mentah — hasil import tidak membuat/mengubah SPK apa pun.
+            Hasil olahan (Format Olahan) tetap satu format yang sama, tidak peduli file mentahannya TUA atau TIV.
         </div>
     </div>
 </div>
