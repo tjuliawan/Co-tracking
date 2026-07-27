@@ -85,8 +85,14 @@ class ImportSpkFromRcmService
             ]);
         }
 
-        $areaCode    = (string) $driver->rec_areacode;
-        $comCode     = (string) $driver->rec_comcode;
+        // Areacode/comcode SPK ini harus dari RCM (SPK memang milik cabang X
+        // di RCM), BUKAN dari driver — driver bisa saja belum di-set
+        // rec_areacode-nya sendiri, atau seorang driver dipakai lintas
+        // cabang. Dulu pakai $driver->rec_areacode, akibatnya SPK ke-simpan
+        // dengan areacode kosong/salah dan hilang dari dashboard yang
+        // di-filter per areacode.
+        $areaCode    = ! empty($rcmRow->rec_areacode) ? (string) $rcmRow->rec_areacode : (string) $driver->rec_areacode;
+        $comCode     = ! empty($rcmRow->rec_comcode)  ? (string) $rcmRow->rec_comcode  : (string) $driver->rec_comcode;
         $issuerLogin = $data['issuer_loginname'] ?? 'system';
 
         $expiresAt = isset($data['expires_at'])

@@ -103,7 +103,17 @@ class DispatcherTripController extends Controller
 
         $currentUser = Auth::guard('drvhub_web')->user();
         if ($currentUser && !$currentUser->isAdmin() && !empty($currentUser->rec_areacode)) {
-            $driverQuery->where('rec_areacode', $currentUser->rec_areacode);
+            // Banyak driver belum punya rec_areacode terisi (data historis,
+            // termasuk driver lokal di luar RCM) — exact-match filter ini
+            // dulu diam-diam menyembunyikan driver aktif & valid dari daftar
+            // pilihan. Driver tanpa areacode dianggap "belum terkelompokkan"
+            // dan tetap ditampilkan ke semua dispatcher; yang benar-benar
+            // disembunyikan hanya driver yang eksplisit milik areacode LAIN.
+            $driverQuery->where(function ($q) use ($currentUser) {
+                $q->where('rec_areacode', $currentUser->rec_areacode)
+                  ->orWhereNull('rec_areacode')
+                  ->orWhere('rec_areacode', '');
+            });
         }
 
         $drivers = $driverQuery->orderBy('usr_loginname')
@@ -250,7 +260,17 @@ class DispatcherTripController extends Controller
 
         $currentUser = Auth::guard('drvhub_web')->user();
         if ($currentUser && !$currentUser->isAdmin() && !empty($currentUser->rec_areacode)) {
-            $driverQuery->where('rec_areacode', $currentUser->rec_areacode);
+            // Banyak driver belum punya rec_areacode terisi (data historis,
+            // termasuk driver lokal di luar RCM) — exact-match filter ini
+            // dulu diam-diam menyembunyikan driver aktif & valid dari daftar
+            // pilihan. Driver tanpa areacode dianggap "belum terkelompokkan"
+            // dan tetap ditampilkan ke semua dispatcher; yang benar-benar
+            // disembunyikan hanya driver yang eksplisit milik areacode LAIN.
+            $driverQuery->where(function ($q) use ($currentUser) {
+                $q->where('rec_areacode', $currentUser->rec_areacode)
+                  ->orWhereNull('rec_areacode')
+                  ->orWhere('rec_areacode', '');
+            });
         }
 
         $drivers = $driverQuery->orderBy('usr_loginname')
