@@ -21,8 +21,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  *   pending → approved : data BBM diterima, masuk rekonsiliasi biaya
  *   pending → rejected : dispatcher tolak, wajib isi drv_rejection_reason
  */
+use App\Modules\DriverHub\Traits\FilterByArea;
+
 class SpkBbm extends Model
 {
+    use FilterByArea;
+
     protected $table = 'drv_tr_spk_bbm';
 
     public const CREATED_AT = 'rec_datecreated';

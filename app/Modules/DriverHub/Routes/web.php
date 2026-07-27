@@ -3,6 +3,7 @@
 use App\Modules\DriverHub\Http\Controllers\Web\AppVersionController;
 use App\Modules\DriverHub\Http\Controllers\Web\AuthController;
 use App\Modules\DriverHub\Http\Controllers\Web\AuditLogController;
+use App\Modules\DriverHub\Http\Controllers\Web\BbmDashboardController;
 use App\Modules\DriverHub\Http\Controllers\Web\CoPlanningController;
 use App\Modules\DriverHub\Http\Controllers\Web\DispatcherDashboardController;
 use App\Modules\DriverHub\Http\Controllers\Web\DispatcherTripController;
@@ -65,6 +66,15 @@ Route::prefix('driver-hub')
             Route::get('dashboard/bbm-pending-count', [DispatcherDashboardController::class, 'pendingBbmCount'])
                 ->name('dashboard.bbm.pending-count');
 
+            // BBM Dashboard
+            Route::get('dashboard/bbm-approval', [BbmDashboardController::class, 'index'])
+                ->name('dashboard.bbm.index');
+            Route::post('dashboard/bbm-approval/bulk-approve', [BbmDashboardController::class, 'bulkApprove'])
+                ->name('dashboard.bbm.bulk-approve');
+            Route::post('dashboard/bbm-approval/{bbm}/decide', [BbmDashboardController::class, 'decide'])
+                ->whereNumber('bbm')
+                ->name('dashboard.bbm.decide');
+
             // JSON endpoint untuk polling alert window SPK yang belum di-import
             Route::get('dashboard/window-alerts', [DispatcherDashboardController::class, 'windowAlerts'])
                 ->name('dashboard.window-alerts');
@@ -100,6 +110,9 @@ Route::prefix('driver-hub')
             Route::delete('coplanning/{id}', [CoPlanningController::class, 'destroy'])
                 ->whereNumber('id')->name('coplanning.destroy');
 
+            // Isi Driver/Vehicle/Helper/dll ke banyak baris mentah terpilih sekaligus, SEBELUM ditempatkan ke format manapun.
+            Route::post('coplanning/bulk-plan', [CoPlanningController::class, 'bulkPlan'])
+                ->name('coplanning.bulk-plan');
             // Tarik (drag-drop) baris import terpilih jadi baris draft di format kerja (GY Caringin, dst).
             Route::post('coplanning/pull-to-format', [CoPlanningController::class, 'pullToFormat'])
                 ->name('coplanning.pull-to-format');
@@ -109,6 +122,8 @@ Route::prefix('driver-hub')
                 ->name('coplanning.formats.export');
             Route::post('coplanning-formats/bulk-update', [CoPlanningController::class, 'formatBulkUpdate'])
                 ->name('coplanning.formats.bulk-update');
+            Route::post('coplanning-formats/{id}/unplace', [CoPlanningController::class, 'unplace'])
+                ->whereNumber('id')->name('coplanning.formats.unplace');
             Route::delete('coplanning-formats/{id}', [CoPlanningController::class, 'formatDestroy'])
                 ->whereNumber('id')->name('coplanning.formats.destroy');
 

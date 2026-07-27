@@ -120,7 +120,10 @@ class CoPlanningController extends Controller
         $rows = $batch->details()
             ->when($fFormat, function ($q) use ($fFormat) {
                 if ($fFormat === 'unpulled') {
-                    $q->whereDoesntHave('assignment');
+                    // "Belum ditempatkan" = belum masuk format MANAPUN — baris
+                    // yang sudah "Direncanakan" (assignment ada, format_code
+                    // masih null) tetap ikut di sini, bukan dianggap selesai.
+                    $q->whereDoesntHave('assignment', fn ($sq) => $sq->whereNotNull('drv_format_code'));
                 } else {
                     $q->whereHas('assignment', fn ($sq) => $sq->where('drv_format_code', $fFormat));
                 }
@@ -138,8 +141,22 @@ class CoPlanningController extends Controller
             ->paginate(10)
             ->withQueryString();
 
+        // Diambil TERLEPAS dari drv_format_code (bisa null = "Direncanakan")
+        // supaya blade bisa bedakan 3 keadaan: belum direncanakan sama
+        // sekali (tidak ada di map), direncanakan tapi belum ditempatkan
+        // (ada di map, drv_format_code null), sudah ditempatkan (ada di
+        // map, drv_format_code terisi).
         $pulledMap = CoplanAssignment::whereIn('drv_coplan_d_id', $rows->pluck('id'))
-            ->get(['id', 'drv_coplan_d_id', 'drv_format_code'])
+            ->get([
+                'id', 'drv_coplan_d_id', 'drv_format_code',
+                'drv_client_code', 'drv_client_name',
+                'drv_route_vehicle_code', 'drv_route_vehicle_name',
+                'drv_vehicle_code', 'drv_vehicle_name',
+                'drv_driver_code', 'drv_driver_name',
+                'drv_helper_code', 'drv_helper_name',
+                'drv_date', 'drv_product', 'drv_from', 'drv_to', 'drv_qty',
+                'drv_window', 'drv_week',
+            ])
             ->keyBy('drv_coplan_d_id');
 
         $formatCounts = CoplanAssignment::whereHas('source', fn ($q) => $q->where('drv_coplan_h_id', $batch->drv_batch_code))
@@ -147,13 +164,13 @@ class CoPlanningController extends Controller
             ->groupBy('drv_format_code')
             ->pluck('cnt', 'drv_format_code');
 
-        return view('driver_hub::dispatcher.coplanning.show', [
+        return view('driver_hub::dispatcher.coplanning.show', array_merge([
             'batch'        => $batch,
             'rows'         => $rows,
             'pulledMap'    => $pulledMap,
             'formats'      => CoplanAssignment::FORMATS,
             'formatCounts' => $formatCounts,
-        ]);
+        ], $this->masterDataOptions()));
     }
 
     public function destroy(int $id): RedirectResponse
@@ -169,11 +186,13 @@ class CoPlanningController extends Controller
 
     /**
      * AJAX: dispatcher drag-drop baris terpilih (dari show.blade.php) ke
-     * kotak format tujuan. Langsung bikin baris draft (Co auto dari
-     * shipment_id, sisanya kosong) — TIDAK perlu form/confirm dulu. Detail
-     * (Client/Vehicle/Driver/Helper/dll) dilengkapi belakangan lewat modal
-     * edit di halaman Format Olahan. Baris yang sudah ditarik sebelumnya
-     * dilewati (tidak dobel).
+     * kotak format tujuan. Kalau baris itu sudah "Direncanakan" lewat
+     * bulkPlan() (assignment ada, drv_format_code masih null), tinggal
+     * di-UPDATE drv_format_code-nya — semua Client/Vehicle/Driver/Helper/dll
+     * yang sudah diisi ikut terbawa. Baris yang belum pernah direncanakan
+     * tetap bisa langsung di-drag (fallback: bikin stub kosong, Co auto dari
+     * shipment_id, sisanya dilengkapi belakangan). Baris yang SUDAH
+     * ditempatkan di format manapun dilewati (tidak dobel).
      */
     public function pullToFormat(Request $request): JsonResponse
     {
@@ -183,10 +202,11 @@ class CoPlanningController extends Controller
             'format_code'  => ['required', 'string', Rule::in(array_keys(CoplanAssignment::FORMATS))],
         ]);
 
-        $alreadyPulled = CoplanAssignment::whereIn('drv_coplan_d_id', $data['detail_ids'])
+        $alreadyPlaced = CoplanAssignment::whereIn('drv_coplan_d_id', $data['detail_ids'])
+            ->whereNotNull('drv_format_code')
             ->pluck('drv_coplan_d_id')
             ->all();
-        $toPull = array_values(array_diff($data['detail_ids'], $alreadyPulled));
+        $toPull = array_values(array_diff($data['detail_ids'], $alreadyPlaced));
 
         $me = Auth::guard('drvhub_web')->user();
         $actor = (string) ($me?->usr_loginname ?? 'system');
@@ -194,39 +214,179 @@ class CoPlanningController extends Controller
         $comCode = (string) ($me?->rec_comcode ?? '');
         $formatCode = $data['format_code'];
 
+        $planned = CoplanAssignment::whereIn('drv_coplan_d_id', $toPull)
+            ->whereNull('drv_format_code')
+            ->get()
+            ->keyBy('drv_coplan_d_id');
+
         $details = CoplanImportDetail::whereIn('id', $toPull)->get();
         $pulledIds = [];
 
-        DB::transaction(function () use ($details, $formatCode, $actor, $areaCode, $comCode, &$pulledIds) {
+        DB::transaction(function () use ($details, $planned, $formatCode, $actor, $areaCode, $comCode, &$pulledIds) {
             foreach ($details as $d) {
-                CoplanAssignment::create([
-                    'drv_coplan_d_id' => $d->id,
-                    'drv_format_code' => $formatCode,
-                    'drv_co'          => $d->drv_shipment_id,
-                    'rec_status'      => 1,
-                    'rec_areacode'    => $areaCode,
-                    'rec_comcode'     => $comCode,
-                    'rec_usercreated' => $actor,
-                    'rec_userupdated' => $actor,
-                ]);
+                $existing = $planned->get($d->id);
+                if ($existing) {
+                    $existing->update([
+                        'drv_format_code' => $formatCode,
+                        'rec_userupdated' => $actor,
+                    ]);
+                } else {
+                    CoplanAssignment::create([
+                        'drv_coplan_d_id' => $d->id,
+                        'drv_format_code' => $formatCode,
+                        'drv_co'          => $d->drv_shipment_id,
+                        'rec_status'      => 1,
+                        'rec_areacode'    => $areaCode,
+                        'rec_comcode'     => $comCode,
+                        'rec_usercreated' => $actor,
+                        'rec_userupdated' => $actor,
+                    ]);
+                }
                 $pulledIds[] = $d->id;
             }
         });
 
         return response()->json([
             'pulled'       => $pulledIds,
-            'skipped'      => $alreadyPulled,
+            'skipped'      => $alreadyPlaced,
             'format_code'  => $formatCode,
             'format_label' => CoplanAssignment::FORMATS[$formatCode],
         ]);
     }
 
+    /**
+     * AJAX: dispatcher pilih banyak baris mentah di halaman Data Baris lalu
+     * isi 1 set nilai (Driver/Vehicle/Helper/dll) buat SEMUA baris terpilih
+     * sekaligus — dipanggil SEBELUM baris ditempatkan ke format manapun.
+     * Field yang dikosongkan di form TIDAK menimpa nilai yang mungkin sudah
+     * ada (merge, bukan overwrite total) — supaya bisa bulk-isi Driver dulu,
+     * lalu nyusul bulk-isi Vehicle terpisah, tanpa saling menghapus.
+     * drv_format_code TIDAK disentuh di sini — tetap null kalau baris ini
+     * baru pertama kali "direncanakan" (lihat pullToFormat() utk penempatan).
+     */
+    public function bulkPlan(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'detail_ids'             => ['required', 'array', 'min:1'],
+            'detail_ids.*'           => ['integer', 'exists:drv_tr_coplan_import_d,id'],
+            'drv_co'                 => ['nullable', 'string', 'max:50'],
+            'drv_date'               => ['nullable', 'string', 'max:50'],
+            'drv_product'            => ['nullable', 'string', 'max:255'],
+            'drv_from'               => ['nullable', 'string', 'max:255'],
+            'drv_to'                 => ['nullable', 'string', 'max:255'],
+            'drv_qty'                => ['nullable', 'numeric'],
+            'drv_client_code'        => ['nullable', 'string', 'max:30'],
+            'drv_client_name'        => ['nullable', 'string', 'max:150'],
+            'drv_route_vehicle_code' => ['nullable', 'string', 'max:500'],
+            'drv_route_vehicle_name' => ['nullable', 'string', 'max:500'],
+            'drv_vehicle_code'       => ['nullable', 'string', 'max:30'],
+            'drv_vehicle_name'       => ['nullable', 'string', 'max:150'],
+            'drv_driver_code'        => ['nullable', 'string', 'max:30'],
+            'drv_driver_name'        => ['nullable', 'string', 'max:150'],
+            'drv_helper_code'        => ['nullable', 'string', 'max:30'],
+            'drv_helper_name'        => ['nullable', 'string', 'max:150'],
+            'drv_window'             => ['nullable', 'string', 'max:50'],
+            'drv_week'               => ['nullable', 'string', 'max:20'],
+        ]);
+
+        $detailIds = $data['detail_ids'];
+        unset($data['detail_ids']);
+
+        // Cuma field yang benar-benar diisi di modal yang dipakai buat
+        // menimpa — field kosong dilewati sama sekali (tidak ikut di-update
+        // query), jadi nilai lama (kalau ada) tetap utuh.
+        $fillable = array_filter($data, fn ($v) => $v !== null && $v !== '');
+
+        // Modal kirim <input type="date"> (Y-m-d) — konversi ke d/m/Y biar
+        // konsisten dengan format yang dipakai grid Format Olahan
+        // (formatBulkUpdate()) dan seluruh CO Planning.
+        if (! empty($fillable['drv_date'])) {
+            try {
+                $fillable['drv_date'] = \Carbon\Carbon::createFromFormat('Y-m-d', $fillable['drv_date'])->format('d/m/Y');
+            } catch (\Throwable $e) {
+                // biarkan apa adanya kalau formatnya tak terduga
+            }
+        }
+
+        $me = Auth::guard('drvhub_web')->user();
+        $actor = (string) ($me?->usr_loginname ?? 'system');
+        $areaCode = (string) ($me?->rec_areacode ?? '');
+        $comCode = (string) ($me?->rec_comcode ?? '');
+
+        // Baris yang SUDAH ditempatkan di format manapun tidak boleh
+        // "direncanakan ulang" lewat jalur ini (itu tugas grid Format Olahan).
+        $placedIds = CoplanAssignment::whereIn('drv_coplan_d_id', $detailIds)
+            ->whereNotNull('drv_format_code')
+            ->pluck('drv_coplan_d_id')
+            ->all();
+        $targetIds = array_values(array_diff($detailIds, $placedIds));
+
+        $details = CoplanImportDetail::whereIn('id', $targetIds)->get()->keyBy('id');
+        $existing = CoplanAssignment::whereIn('drv_coplan_d_id', $targetIds)->get()->keyBy('drv_coplan_d_id');
+
+        $plannedIds = [];
+
+        DB::transaction(function () use ($targetIds, $details, $existing, $fillable, $actor, $areaCode, $comCode, &$plannedIds) {
+            foreach ($targetIds as $id) {
+                $d = $details->get($id);
+                if (! $d) {
+                    continue;
+                }
+
+                $row = $existing->get($id);
+                if ($row) {
+                    $row->fill(array_merge($fillable, ['rec_userupdated' => $actor]))->save();
+                } else {
+                    CoplanAssignment::create(array_merge([
+                        'drv_coplan_d_id' => $d->id,
+                        'drv_format_code' => null,
+                        'drv_co'          => $d->drv_shipment_id,
+                        'drv_from'        => $d->drv_source_name,
+                        'drv_to'          => $d->drv_dest_name,
+                        'drv_product'     => $d->drv_material_desc,
+                        'rec_status'      => 1,
+                        'rec_areacode'    => $areaCode,
+                        'rec_comcode'     => $comCode,
+                        'rec_usercreated' => $actor,
+                        'rec_userupdated' => $actor,
+                    ], $fillable));
+                }
+                $plannedIds[] = $id;
+            }
+        });
+
+        return response()->json([
+            'planned' => $plannedIds,
+            'skipped' => $placedIds,
+        ]);
+    }
+
+    /**
+     * Batalkan penempatan 1 baris ke format (kebalikan dari pullToFormat) —
+     * cuma nge-null-kan drv_format_code, SEMUA data yang sudah diisi
+     * (Client/Vehicle/Driver/Helper/dll) tetap utuh, baris balik jadi
+     * "Direncanakan". Beda dengan formatDestroy() yang hard-delete total
+     * (dipakai tombol "Hapus" di grid Format Olahan — itu memang aksi buang).
+     */
+    public function unplace(int $id): RedirectResponse
+    {
+        $assignment = CoplanAssignment::findOrFail($id);
+        $assignment->update(['drv_format_code' => null]);
+
+        return redirect(url()->previous())
+            ->with('success', 'Baris dikembalikan ke status Direncanakan.');
+    }
+
+    /** Pseudo-format_code khusus: baris "Direncanakan" tapi belum ditempatkan (drv_format_code masih null). */
+    public const UNASSIGNED_PSEUDO_FORMAT = '_unassigned';
+
     public function formatIndex(Request $request): View
     {
         $formatCode = (string) $request->query('format_code', (string) array_key_first(CoplanAssignment::FORMATS));
-        if (! array_key_exists($formatCode, CoplanAssignment::FORMATS)) {
+        if ($formatCode !== self::UNASSIGNED_PSEUDO_FORMAT && ! array_key_exists($formatCode, CoplanAssignment::FORMATS)) {
             $formatCode = (string) array_key_first(CoplanAssignment::FORMATS);
         }
+        $isUnassigned = $formatCode === self::UNASSIGNED_PSEUDO_FORMAT;
 
         // Batch = 1 aktivitas import Excel (biasanya 1 hari kerja). Default
         // ke batch terbaru kalau belum pilih. Driver/Vehicle/Helper dalam 1
@@ -236,7 +396,7 @@ class CoPlanningController extends Controller
         $batchId = (int) $request->query('batch', 0);
         $batch = $batches->firstWhere('id', $batchId) ?? $batches->first();
 
-        $rows = CoplanAssignment::where('drv_format_code', $formatCode)
+        $rows = CoplanAssignment::when($isUnassigned, fn ($q) => $q->whereNull('drv_format_code'), fn ($q) => $q->where('drv_format_code', $formatCode))
             ->when($batch, fn ($q) => $q->whereHas('source', fn ($sq) => $sq->where('drv_coplan_h_id', $batch->drv_batch_code)))
             ->orderByDesc('rec_datecreated')
             ->paginate(10)
@@ -246,12 +406,17 @@ class CoPlanningController extends Controller
             ->selectRaw('drv_format_code, count(*) as cnt')
             ->groupBy('drv_format_code')
             ->pluck('cnt', 'drv_format_code');
+        // Hitungan "Direncanakan" (format_code null) dikelompokkan Eloquent
+        // sebagai key kosong/null oleh groupBy — pindahkan ke key pseudo
+        // yang eksplisit biar gampang dipakai di blade.
+        $formatTotals[self::UNASSIGNED_PSEUDO_FORMAT] = (int) ($formatTotals[''] ?? $formatTotals[null] ?? 0);
 
         $excludeIds = $rows->pluck('id')->all();
 
         return view('driver_hub::dispatcher.coplanning.formats.index', array_merge([
             'rows'            => $rows,
             'formatCode'      => $formatCode,
+            'isUnassigned'    => $isUnassigned,
             'formats'         => CoplanAssignment::FORMATS,
             'formatTotals'    => $formatTotals,
             'batches'         => $batches,

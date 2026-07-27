@@ -108,6 +108,10 @@ class MasterImportService
         $existingByTypeName = $this->buildLonglatTypeNameIndex();
 
         DB::transaction(function () use ($rows, $actor, &$created, &$updated, &$errors, &$counters, $existingByTypeName) {
+            $validData = [];
+            $codes = [];
+            $now = now();
+
             foreach ($rows as $i => $row) {
                 $rowNum = $i + 2; // baris di Excel (header = 1)
                 $data = $this->normalizeLonglatRow($row);
@@ -157,20 +161,34 @@ class MasterImportService
                     continue;
                 }
 
-                $existing = Longlat::query()
-                    ->where('drv_code_longlat', $data['drv_code_longlat'])
-                    ->first();
+                $data['rec_usercreated'] = $actor;
+                $data['rec_userupdated'] = $actor;
+                $data['created_at'] = $now;
+                $data['updated_at'] = $now;
+                
+                $validData[] = $data;
+                $codes[] = $data['drv_code_longlat'];
+            }
 
-                if ($existing) {
-                    $data['rec_userupdated'] = $actor;
-                    $existing->update($data);
+            if (empty($validData)) {
+                return;
+            }
+
+            $existingSet = array_flip(Longlat::query()->whereIn('drv_code_longlat', $codes)->pluck('drv_code_longlat')->all());
+
+            foreach ($validData as $d) {
+                if (isset($existingSet[$d['drv_code_longlat']])) {
                     $updated++;
                 } else {
-                    $data['rec_usercreated'] = $actor;
-                    $data['rec_userupdated'] = $actor;
-                    Longlat::create($data);
                     $created++;
                 }
+            }
+
+            foreach (array_chunk($validData, 500) as $chunk) {
+                Longlat::upsert($chunk, ['drv_code_longlat'], [
+                    'drv_codedesc', 'drv_name', 'drv_latitude', 'drv_longitude', 
+                    'drv_address', 'rec_status', 'rec_userupdated', 'updated_at'
+                ]);
             }
         });
 
@@ -297,6 +315,10 @@ class MasterImportService
         $validPointSet = array_flip($validPointCodes);
 
         DB::transaction(function () use ($rows, $actor, $validPointSet, &$created, &$updated, &$errors) {
+            $validData = [];
+            $codes = [];
+            $now = now();
+
             foreach ($rows as $i => $row) {
                 $rowNum = $i + 2;
                 $data = $this->normalizeRouteRow($row);
@@ -339,20 +361,34 @@ class MasterImportService
                     continue;
                 }
 
-                $existing = DrvRoute::query()
-                    ->where('route_vhcl_code', $data['route_vhcl_code'])
-                    ->first();
+                $data['rec_usercreated'] = $actor;
+                $data['rec_userupdated'] = $actor;
+                $data['created_at'] = $now;
+                $data['updated_at'] = $now;
+                
+                $validData[] = $data;
+                $codes[] = $data['route_vhcl_code'];
+            }
 
-                if ($existing) {
-                    $data['rec_userupdated'] = $actor;
-                    $existing->update($data);
+            if (empty($validData)) {
+                return;
+            }
+
+            $existingSet = array_flip(DrvRoute::query()->whereIn('route_vhcl_code', $codes)->pluck('route_vhcl_code')->all());
+
+            foreach ($validData as $d) {
+                if (isset($existingSet[$d['route_vhcl_code']])) {
                     $updated++;
                 } else {
-                    $data['rec_usercreated'] = $actor;
-                    $data['rec_userupdated'] = $actor;
-                    DrvRoute::create($data);
                     $created++;
                 }
+            }
+
+            foreach (array_chunk($validData, 500) as $chunk) {
+                DrvRoute::upsert($chunk, ['route_vhcl_code'], [
+                    'drv_route_desc', 'ms_point_1', 'ms_point_2', 'ms_point_3', 
+                    'ms_point_4', 'ms_point_5', 'ms_point_6', 'rec_status', 'rec_userupdated', 'updated_at'
+                ]);
             }
         });
 

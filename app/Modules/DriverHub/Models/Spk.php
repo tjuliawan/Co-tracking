@@ -8,8 +8,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
+use App\Modules\DriverHub\Traits\FilterByArea;
+
 class Spk extends Model
 {
+    use FilterByArea;
+
     protected $table = 'drv_tr_spk_h';
 
     // Status mengikuti sequence diagram single trip:

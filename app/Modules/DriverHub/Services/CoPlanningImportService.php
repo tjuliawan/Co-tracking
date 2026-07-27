@@ -119,18 +119,27 @@ class CoPlanningImportService
 
             $inserted = 0;
             $skippedBlank = 0;
+            $validData = [];
+            $now = now();
+
             foreach ($rows as $row) {
                 if ($this->isBlankRow($row)) {
                     $skippedBlank++;
                     continue;
                 }
 
-                CoplanImportDetail::create(array_merge($row, [
+                $validData[] = array_merge($row, [
                     'drv_coplan_h_id' => $header->drv_batch_code,
                     'rec_areacode'    => $areaCode,
                     'rec_comcode'     => $comCode,
-                ]));
+                    'created_at'      => $now,
+                    'updated_at'      => $now,
+                ]);
                 $inserted++;
+            }
+
+            foreach (array_chunk($validData, 500) as $chunk) {
+                CoplanImportDetail::insert($chunk);
             }
 
             $header->drv_total_rows = $inserted;

@@ -150,11 +150,13 @@ class ImportSpkFromRcmService
                 'rec_userupdated'           => $issuerLogin,
             ]);
 
+            $itemsData = [];
+            $now = now();
             foreach ($data['items'] ?? [] as $row) {
                 if (empty($row['product_code'])) {
                     continue;
                 }
-                SpkItem::create([
+                $itemsData[] = [
                     'drv_spk_id'       => $spk->id,
                     'drv_spk_code'     => $spk->drv_spk_code,
                     'drv_product_code' => $row['product_code'],
@@ -168,7 +170,12 @@ class ImportSpkFromRcmService
                     'rec_comcode'      => $comCode,
                     'rec_usercreated'  => $issuerLogin,
                     'rec_userupdated'  => $issuerLogin,
-                ]);
+                    'created_at'       => $now,
+                    'updated_at'       => $now,
+                ];
+            }
+            if (!empty($itemsData)) {
+                SpkItem::insert($itemsData);
             }
 
                 return $spk->load([

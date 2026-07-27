@@ -35,6 +35,13 @@
        :class="collapsed && 'justify-center px-2'">
         <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
         <span x-show="!collapsed" x-cloak>Daftar SPK</span>
+    </a>
+    <a href="{{ route('driver-hub.web.dashboard.bbm.index') }}"
+       title="Persetujuan BBM"
+       class="nav-link {{ str_starts_with($current, 'driver-hub.web.dashboard.bbm') ? 'active' : '' }}"
+       :class="collapsed && 'justify-center px-2'">
+        <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+        <span x-show="!collapsed" x-cloak>Persetujuan BBM</span>
         <span x-show="!collapsed" x-cloak
               x-data="{ count: 0 }"
               x-init="
@@ -44,7 +51,7 @@
               "
               x-show="!collapsed && count > 0"
               x-text="count > 9 ? '9+' : count"
-              class="ml-auto text-[10px] font-bold bg-rose-500 text-white px-1.5 py-0.5 rounded-full min-w-[18px] text-center leading-none">
+              class="ml-auto text-[10px] font-bold bg-amber-500 text-white px-1.5 py-0.5 rounded-full min-w-[18px] text-center leading-none">
         </span>
     </a>
     <a href="{{ route('driver-hub.web.dashboard.tracking') }}"

@@ -1,6 +1,7 @@
 @extends('driver_hub::dispatcher.layout')
+@php $currentFormatLabel = $isUnassigned ? 'Direncanakan — Belum Ditempatkan' : ($formats[$formatCode] ?? $formatCode); @endphp
 @section('title', 'Format CO Planning')
-@section('page_title', 'Format Olahan: ' . ($formats[$formatCode] ?? $formatCode))
+@section('page_title', 'Format Olahan: ' . $currentFormatLabel)
 @section('breadcrumb')
     <a href="{{ route('driver-hub.web.dashboard') }}" class="hover:text-ink-900">Dashboard</a>
     <span class="px-1.5 text-ink-300">/</span>
@@ -69,6 +70,14 @@
 
 {{-- ===== SWITCHER FORMAT (grid rapi, dengan jumlah baris per format) ===== --}}
 <div class="mb-5 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+    <a href="{{ route('driver-hub.web.coplanning.formats.index', array_filter(['format_code' => \App\Modules\DriverHub\Http\Controllers\Web\CoPlanningController::UNASSIGNED_PSEUDO_FORMAT, 'batch' => $batch?->id])) }}"
+       class="flex flex-col items-center justify-center text-center gap-0.5 px-2 py-2.5 rounded-xl border text-xs font-medium transition-colors
+              {{ $isUnassigned
+                    ? 'bg-sky-600 border-sky-600 text-white shadow-brand'
+                    : 'bg-white border-dashed border-sky-300 text-sky-700 hover:border-sky-400' }}">
+        <span class="leading-tight">Direncanakan</span>
+        <span class="text-[10px] {{ $isUnassigned ? 'text-sky-100' : 'text-sky-400' }}">{{ (int) ($formatTotals[\App\Modules\DriverHub\Http\Controllers\Web\CoPlanningController::UNASSIGNED_PSEUDO_FORMAT] ?? 0) }} baris</span>
+    </a>
     @foreach ($formats as $code => $label)
         <a href="{{ route('driver-hub.web.coplanning.formats.index', array_filter(['format_code' => $code, 'batch' => $batch?->id])) }}"
            class="flex flex-col items-center justify-center text-center gap-0.5 px-2 py-2.5 rounded-xl border text-xs font-medium transition-colors
@@ -162,7 +171,7 @@
     <header class="px-5 py-4 border-b border-ink-200 flex flex-wrap items-center justify-between gap-3">
         <h3 class="font-semibold text-ink-900 flex items-center gap-1.5">
             <svg class="w-4 h-4 text-ink-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
-            {{ $formats[$formatCode] ?? $formatCode }}
+            {{ $currentFormatLabel }}
         </h3>
         <div class="flex items-center gap-2">
             <p class="text-xs text-ink-500 bg-ink-50 px-2.5 py-1 rounded-full">
@@ -182,7 +191,11 @@
         <div class="p-16 text-center text-ink-400">
             <svg class="w-10 h-10 mx-auto mb-2 text-ink-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
             <p class="text-sm">Belum ada baris yang diolah ke format ini.</p>
-            <p class="text-xs mt-1">Buka batch import lalu tarik baris ke kotak "{{ $formats[$formatCode] ?? $formatCode }}".</p>
+            @if ($isUnassigned)
+                <p class="text-xs mt-1">Buka halaman Data Baris, pilih baris, lalu klik "Rencanakan..." untuk mulai isi Driver/Vehicle/Helper/dll.</p>
+            @else
+                <p class="text-xs mt-1">Buka batch import lalu tarik baris ke kotak "{{ $currentFormatLabel }}".</p>
+            @endif
         </div>
     @else
     <p class="px-5 pt-3 text-xs text-ink-500 bg-sky-50 border-b border-sky-100 py-2 flex items-center gap-1.5">
@@ -347,6 +360,7 @@
 @endsection
 
 @push('scripts')
+@include('driver_hub::dispatcher.coplanning.partials.master-combo-script')
 <script>
     /**
      * Panel "Jumlah Rute per Driver/Vehicle/Helper" harus ikut berubah
@@ -447,35 +461,6 @@
                 this.q = d.label;
                 this.open = false;
                 document.getElementById('batch-form').submit();
-            },
-        };
-    }
-
-    function masterCombo(all, initId, initLabel) {
-        return {
-            q: initLabel || '',
-            open: false,
-            selectedId: initId || '',
-            selectedLabel: initLabel || '',
-            all: all,
-            dropdownTop: 0,
-            dropdownLeft: 0,
-            get filtered() {
-                const s = this.q.trim().toLowerCase();
-                if (!s) return this.all.slice(0, 50);
-                return this.all.filter(d => d.label.toLowerCase().includes(s)).slice(0, 50);
-            },
-            openDropdown(el) {
-                const r = el.getBoundingClientRect();
-                this.dropdownTop = r.bottom + 4;
-                this.dropdownLeft = r.left;
-                this.open = true;
-            },
-            pick(d) {
-                this.selectedId = d.id;
-                this.selectedLabel = d.label;
-                this.q = d.label;
-                this.open = false;
             },
         };
     }

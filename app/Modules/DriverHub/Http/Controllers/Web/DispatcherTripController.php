@@ -97,10 +97,16 @@ class DispatcherTripController extends Controller
             Spk::STATUS_CLOSED, Spk::STATUS_EXPIRED, Spk::STATUS_CANCELLED,
         ];
         $areas   = $this->rcmBrowser->todayAreas();
-        $drivers = User::query()
+        $driverQuery = User::query()
             ->where('usr_rolecode', 'driver')
-            ->where('rec_status', 1)
-            ->orderBy('usr_loginname')
+            ->where('rec_status', 1);
+
+        $currentUser = Auth::guard('drvhub_web')->user();
+        if ($currentUser && !$currentUser->isAdmin() && !empty($currentUser->rec_areacode)) {
+            $driverQuery->where('rec_areacode', $currentUser->rec_areacode);
+        }
+
+        $drivers = $driverQuery->orderBy('usr_loginname')
             ->get(['id', 'usr_loginname', 'usr_fullname']);
 
         return view('driver_hub::dispatcher.trips.index', [
@@ -238,10 +244,16 @@ class DispatcherTripController extends Controller
             $rcmRow->kporderdn_Drivercodereal ?? null,
         ]);
 
-        $drivers = User::query()
+        $driverQuery = User::query()
             ->where('usr_rolecode', 'driver')
-            ->where('rec_status', 1)
-            ->orderBy('usr_loginname')
+            ->where('rec_status', 1);
+
+        $currentUser = Auth::guard('drvhub_web')->user();
+        if ($currentUser && !$currentUser->isAdmin() && !empty($currentUser->rec_areacode)) {
+            $driverQuery->where('rec_areacode', $currentUser->rec_areacode);
+        }
+
+        $drivers = $driverQuery->orderBy('usr_loginname')
             ->get();
 
         return view('driver_hub::dispatcher.trips.rcm.import', [

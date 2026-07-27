@@ -4,6 +4,7 @@ namespace App\Modules\DriverHub\Services;
 
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Auth;
 
 /**
  * Browser SPK dari RCM_HGS_DUMMY.tr_kp_order_DN.
@@ -27,6 +28,11 @@ class RcmSpkBrowserService
      */
     public function list(array $filters = [], int $perPage = 25): LengthAwarePaginator
     {
+        $user = Auth::guard('drvhub_web')->user();
+        if ($user && !$user->isAdmin() && !empty($user->rec_areacode)) {
+            $filters['areacode'] = $user->rec_areacode;
+        }
+
         $q = DB::connection('rcm')->table('tr_kp_order_DN')
             ->select([
                 'kporderdn_spk',
@@ -113,6 +119,11 @@ class RcmSpkBrowserService
      */
     public function todayList(array $filters = [], int $perPage = 10): LengthAwarePaginator
     {
+        $user = Auth::guard('drvhub_web')->user();
+        if ($user && !$user->isAdmin() && !empty($user->rec_areacode)) {
+            $filters['areacode'] = $user->rec_areacode;
+        }
+
         $date = !empty($filters['date']) ? $filters['date'] : now()->format('Y-m-d');
 
         $q = DB::connection('rcm')
