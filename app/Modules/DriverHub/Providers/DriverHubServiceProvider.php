@@ -5,6 +5,7 @@ namespace App\Modules\DriverHub\Providers;
 use App\Modules\DriverHub\Http\Middleware\DevTokenAuth;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Routing\Router;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\ServiceProvider;
 
 class DriverHubServiceProvider extends ServiceProvider
@@ -22,6 +23,19 @@ class DriverHubServiceProvider extends ServiceProvider
         // Migration selalu dimuat agar `php artisan migrate` ikut jalankan
         // walaupun feature flag dimatikan (supaya rollback aman).
         $this->loadMigrationsFrom(__DIR__ . '/../Database/Migrations');
+
+        // Semua timestamp (rec_datecreated, drv_date_start/end, dst) disimpan
+        // UTC (config('app.timezone') = 'UTC') — sengaja, best practice
+        // storage. Tapi dispatcher perlu lihat jam WIB (Asia/Jakarta), bukan
+        // UTC mentah. Sebelum macro ini, banyak blade view langsung
+        // ->format() tanpa konversi — bug nyata: scan jam 13:00 WIB
+        // kesimpan sbg 06:00 UTC (benar di DB), tapi tampil ke dispatcher
+        // sebagai "06:00" (salah, harusnya "13:00"). ->wib() dipakai di
+        // seluruh blade module ini alih-alih format() langsung.
+        Carbon::macro('wib', function () {
+            /** @var Carbon $this */
+            return $this->copy()->setTimezone('Asia/Jakarta');
+        });
 
         if ($this->app->runningInConsole()) {
             $this->commands([

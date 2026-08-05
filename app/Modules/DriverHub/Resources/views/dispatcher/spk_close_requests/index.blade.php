@@ -124,8 +124,8 @@
                         </div>
                     </div>
                     <div class="text-right flex-none">
-                        <div class="text-[11px] text-ink-500">{{ $req->rec_datecreated?->format('d M') ?? '—' }}</div>
-                        <div class="text-[11px] text-ink-400">{{ $req->rec_datecreated?->format('H:i') ?? '' }}</div>
+                        <div class="text-[11px] text-ink-500">{{ $req->rec_datecreated?->wib()->format('d M') ?? '—' }}</div>
+                        <div class="text-[11px] text-ink-400">{{ $req->rec_datecreated?->wib()->format('H:i') ?? '' }}</div>
                     </div>
                 </div>
 
@@ -170,7 +170,7 @@
                         {{ $req->drv_status === 'approved' ? 'Disetujui' : 'Ditolak' }} oleh
                         <span class="font-semibold text-ink-700">{{ $req->drv_approved_by }}</span>
                         @if ($req->drv_approved_at)
-                            · {{ $req->drv_approved_at->format('d M Y H:i') }}
+                            · {{ $req->drv_approved_at->wib()->format('d M Y H:i') }}
                         @endif
                     </div>
                 @endif
@@ -315,8 +315,8 @@
 
                     {{-- Waktu --}}
                     <td class="px-5 py-4 align-top whitespace-nowrap">
-                        <div class="text-ink-700 text-sm">{{ $req->rec_datecreated?->format('d M Y') ?? '—' }}</div>
-                        <div class="text-[11px] text-ink-400">{{ $req->rec_datecreated?->format('H:i') ?? '' }}</div>
+                        <div class="text-ink-700 text-sm">{{ $req->rec_datecreated?->wib()->format('d M Y') ?? '—' }}</div>
+                        <div class="text-[11px] text-ink-400">{{ $req->rec_datecreated?->wib()->format('H:i') ?? '' }}</div>
                     </td>
 
                     {{-- Keputusan --}}
@@ -324,7 +324,7 @@
                         @if ($req->drv_approved_by)
                             <div class="text-ink-900 font-medium text-sm">{{ $req->drv_approved_by }}</div>
                             @if ($req->drv_approved_at)
-                                <div class="text-[11px] text-ink-400 mt-0.5">{{ $req->drv_approved_at->format('d M Y H:i') }}</div>
+                                <div class="text-[11px] text-ink-400 mt-0.5">{{ $req->drv_approved_at->wib()->format('d M Y H:i') }}</div>
                             @endif
                         @else
                             <span class="text-ink-300 text-xs">—</span>

@@ -209,8 +209,8 @@
                             </p>
                         </td>
                         <td class="px-5 py-3 text-ink-600 whitespace-nowrap align-top">
-                            {{ $spk->rec_datecreated?->format('d M Y') }}
-                            <div class="text-xs text-ink-500">{{ $spk->rec_datecreated?->format('H:i') }}</div>
+                            {{ $spk->rec_datecreated?->wib()->format('d M Y') }}
+                            <div class="text-xs text-ink-500">{{ $spk->rec_datecreated?->wib()->format('H:i') }}</div>
                         </td>
                         <td class="px-5 py-3 align-top">
                             @include('driver_hub::dispatcher.partials.status-badge', ['status' => $spk->drv_status])
@@ -262,7 +262,7 @@
                             <p class="flex items-center gap-1.5"><span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500"></span>{{ $spk->fromLonglat?->drv_name ?: $spk->drv_from_code }}</p>
                             <p class="flex items-center gap-1.5"><span class="inline-block w-1.5 h-1.5 rounded-full bg-rose-500"></span>{{ $spk->destLonglat?->drv_name ?: $spk->drv_dest_code }}</p>
                         </div>
-                        <p class="mt-2 text-[11px] text-ink-500">{{ $spk->rec_datecreated?->format('d M Y H:i') }}</p>
+                        <p class="mt-2 text-[11px] text-ink-500">{{ $spk->rec_datecreated?->wib()->format('d M Y H:i') }}</p>
                     </a>
                 </li>
             @endforeach

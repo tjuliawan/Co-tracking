@@ -86,7 +86,7 @@
                         </div>
                     </td>
                     <td class="py-4 px-4">
-                        {{ $spk->drv_spk_date ? $spk->drv_spk_date->format('H:i') : '-' }} WIB
+                        {{ $spk->drv_spk_date ? $spk->drv_spk_date->wib()->format('H:i') : '-' }} WIB
                     </td>
                     <td class="py-4 px-4 text-center">
                         @if($hasBbm)

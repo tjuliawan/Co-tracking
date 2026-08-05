@@ -207,7 +207,7 @@
                             @if ($spk->drv_tr_dn_finalcode)
                                 <div class="text-[11px] text-ink-400 font-mono">DN {{ $spk->drv_tr_dn_finalcode }}</div>
                             @endif
-                            <div class="text-[11px] text-ink-400">{{ optional($spk->rec_datecreated)->format('d M Y') }}</div>
+                            <div class="text-[11px] text-ink-400">{{ optional($spk->rec_datecreated?->wib())->format('d M Y') }}</div>
                             @include('driver_hub::dispatcher.partials.close-type-badge', ['spk' => $spk, 'variant' => 'compact'])
                         </td>
                         <td class="px-3 py-2">
@@ -226,11 +226,11 @@
                         </td>
                         <td class="px-3 py-2 text-[11px] whitespace-nowrap text-ink-600">
                             @if ($spk->start_at)
-                                {{ $spk->start_at->format('d/m H:i') }}
+                                {{ $spk->start_at->wib()->format('d/m H:i') }}
                             @else — @endif
                             <div class="text-ink-400">
                                 @if ($spk->end_at)
-                                    → {{ $spk->end_at->format('d/m H:i') }}
+                                    → {{ $spk->end_at->wib()->format('d/m H:i') }}
                                 @endif
                             </div>
                         </td>

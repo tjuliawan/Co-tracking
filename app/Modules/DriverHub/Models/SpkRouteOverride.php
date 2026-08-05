@@ -76,10 +76,18 @@ class SpkRouteOverride extends Model
         'rec_status'             => 'integer',
     ];
 
-    /** Apakah sekarang di luar jam kerja (dispatcher boleh approve). */
+    /**
+     * Apakah sekarang di luar jam kerja (dispatcher boleh approve).
+     *
+     * WORK_HOUR_START/END didefinisikan dalam jam WIB (07:00-20:00) — WAJIB
+     * konversi now() ke WIB dulu sebelum ambil ->hour. Bug lama pakai
+     * now()->hour mentah (UTC, karena config('app.timezone')='UTC'),
+     * membuat jendela "jam kerja" efektif jadi terbalik/salah total
+     * (mis. jam 22:00 WIB — jelas malam — malah dianggap "jam kerja").
+     */
     public static function isOffHoursNow(): bool
     {
-        $h = now()->hour;
+        $h = now()->wib()->hour;
         return $h < self::WORK_HOUR_START || $h >= self::WORK_HOUR_END;
     }
 

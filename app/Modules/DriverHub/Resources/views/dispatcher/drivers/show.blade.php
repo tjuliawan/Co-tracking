@@ -158,7 +158,7 @@
                         </div>
                         <div class="flex flex-col gap-1">
                             <span class="text-xs uppercase tracking-wider text-ink-400 font-semibold">Bergabung Sejak</span>
-                            <span class="text-sm font-medium text-ink-900 mt-1">{{ $driver->rec_datecreated?->format('d M Y, H:i') ?: '—' }}</span>
+                            <span class="text-sm font-medium text-ink-900 mt-1">{{ $driver->rec_datecreated?->wib()->format('d M Y, H:i') ?: '—' }}</span>
                         </div>
                     </div>
                     
@@ -307,8 +307,8 @@
                             </div>
                         </td>
                         <td class="px-6 py-4">
-                            <div class="text-sm font-medium text-ink-900">{{ $spk->rec_datecreated?->format('d M Y') }}</div>
-                            <div class="text-xs text-ink-500 mt-0.5">{{ $spk->rec_datecreated?->format('H:i') }} WIB</div>
+                            <div class="text-sm font-medium text-ink-900">{{ $spk->rec_datecreated?->wib()->format('d M Y') }}</div>
+                            <div class="text-xs text-ink-500 mt-0.5">{{ $spk->rec_datecreated?->wib()->format('H:i') }} WIB</div>
                         </td>
                         <td class="px-6 py-4">
                             @include('driver_hub::dispatcher.partials.status-badge', ['status' => $spk->drv_status])

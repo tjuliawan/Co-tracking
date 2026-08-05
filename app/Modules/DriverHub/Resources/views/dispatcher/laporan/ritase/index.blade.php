@@ -265,10 +265,10 @@
                             @endif
                         </td>
                         <td class="px-4 py-3 text-ink-600 text-xs">
-                            {{ $openEv?->rec_datecreated?->format('d/m H:i') ?? '-' }}
+                            {{ $openEv?->rec_datecreated?->wib()->format('d/m H:i') ?? '-' }}
                         </td>
                         <td class="px-4 py-3 text-ink-600 text-xs">
-                            {{ $closeEv?->rec_datecreated?->format('d/m H:i') ?? '-' }}
+                            {{ $closeEv?->rec_datecreated?->wib()->format('d/m H:i') ?? '-' }}
                         </td>
                         <td class="px-4 py-3 text-center text-ink-600 text-xs">
                             {{ $fmtDur($durMin) }}

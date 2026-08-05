@@ -54,13 +54,13 @@
             <div
                 class="inline-flex items-center gap-2 bg-amber-50 border border-amber-200 text-amber-800 px-3 py-2 rounded-xl text-xs font-medium">
                 <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse flex-none"></span>
-                Di luar jam kerja ({{ now()->format('H:i') }}) — Dispatcher dapat approve
+                Di luar jam kerja ({{ now()->wib()->format('H:i') }}) — Dispatcher dapat approve
             </div>
         @else
             <div
                 class="inline-flex items-center gap-2 bg-emerald-50 border border-emerald-200 text-emerald-800 px-3 py-2 rounded-xl text-xs font-medium">
                 <span class="w-2 h-2 rounded-full bg-emerald-500 flex-none"></span>
-                Jam kerja ({{ now()->format('H:i') }}) — Perlu persetujuan SPV
+                Jam kerja ({{ now()->wib()->format('H:i') }}) — Perlu persetujuan SPV
             </div>
         @endif
         @if ($pendingCount > 0)
@@ -176,8 +176,8 @@
                             </div>
                             {{-- Waktu permintaan --}}
                             <div class="text-right flex-none">
-                                <div class="text-[11px] text-ink-500">{{ $ov->drv_requested_at?->format('d M') ?? '—' }}</div>
-                                <div class="text-[11px] text-ink-400">{{ $ov->drv_requested_at?->format('H:i') ?? '' }}</div>
+                                <div class="text-[11px] text-ink-500">{{ $ov->drv_requested_at?->wib()->format('d M') ?? '—' }}</div>
+                                <div class="text-[11px] text-ink-400">{{ $ov->drv_requested_at?->wib()->format('H:i') ?? '' }}</div>
                             </div>
                         </div>
 
@@ -378,7 +378,7 @@
                                 <td class="px-5 py-4 align-top whitespace-nowrap">
                                     <div class="text-ink-900 font-medium text-sm">{{ $ov->drv_requested_by ?: '—' }}</div>
                                     <div class="text-[11px] text-ink-400 mt-0.5">
-                                        {{ $ov->drv_requested_at?->format('d M Y H:i') ?? '—' }}</div>
+                                        {{ $ov->drv_requested_at?->wib()->format('d M Y H:i') ?? '—' }}</div>
                                 </td>
                                 <td class="px-5 py-4 align-top whitespace-nowrap">
                                     @if ($ov->drv_approved_by)
@@ -388,12 +388,12 @@
                                                 {{ $roleLabels[$ov->drv_approved_by_role] ?? $ov->drv_approved_by_role }}</div>
                                         @endif
                                         @if ($ov->drv_actioned_at)
-                                            <div class="text-[11px] text-ink-400 mt-0.5">{{ $ov->drv_actioned_at->format('d M Y H:i') }}
+                                            <div class="text-[11px] text-ink-400 mt-0.5">{{ $ov->drv_actioned_at->wib()->format('d M Y H:i') }}
                                             </div>
                                         @endif
                                         @if ($ov->drv_spv_reviewed_at)
                                             <div class="text-[10px] text-ink-300 mt-1">Review SPV:
-                                                {{ $ov->drv_spv_reviewed_at->format('d M H:i') }}</div>
+                                                {{ $ov->drv_spv_reviewed_at->wib()->format('d M H:i') }}</div>
                                         @endif
                                     @else
                                         <span class="text-ink-300 text-xs">—</span>

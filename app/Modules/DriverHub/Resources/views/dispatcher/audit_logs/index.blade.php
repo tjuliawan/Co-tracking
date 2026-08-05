@@ -75,7 +75,7 @@
                     @foreach ($logs as $log)
                         <tr class="hover:bg-ink-50/50 transition">
                             <td class="px-5 py-3 align-top whitespace-nowrap text-ink-500">
-                                {{ $log->created_at->format('d M Y H:i:s') }}
+                                {{ $log->created_at->wib()->format('d M Y H:i:s') }}
                             </td>
                             <td class="px-5 py-3 align-top">
                                 <p class="font-medium text-ink-900">{{ $log->user_name ?? 'System' }}</p>

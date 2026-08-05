@@ -155,7 +155,7 @@
                                     Pending/Nonaktif
                                 </div>
                             @endif
-                            <div class="text-[10px] text-ink-400 mt-2">Dibuat: {{ $u->rec_datecreated?->format('d M Y') }}</div>
+                            <div class="text-[10px] text-ink-400 mt-2">Dibuat: {{ $u->rec_datecreated?->wib()->format('d M Y') }}</div>
                         </td>
                         <td class="px-6 py-4 align-middle text-right">
                             @if(!$isMe)

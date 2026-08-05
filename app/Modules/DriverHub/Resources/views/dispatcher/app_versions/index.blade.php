@@ -101,7 +101,7 @@
                             @endif
                         </td>
                         <td class="px-4 py-2.5 text-ink-500">
-                            {{ optional($v->rec_datecreated)->format('d M Y H:i') }}<br>
+                            {{ optional($v->rec_datecreated?->wib())->format('d M Y H:i') }}<br>
                             <span class="text-xs text-ink-400">{{ $v->rec_usercreated }}</span>
                         </td>
                         <td class="px-4 py-2.5">

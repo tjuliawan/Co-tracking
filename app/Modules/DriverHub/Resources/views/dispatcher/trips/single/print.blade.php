@@ -105,7 +105,7 @@
             <div class="section-title">Informasi Dokumen</div>
             <div class="info-row"><div class="info-label">Kode SPK</div><div class="info-value">: {{ $spk->drv_spk_code }}</div></div>
             <div class="info-row"><div class="info-label">Nomor DN</div><div class="info-value">: {{ $spk->drv_tr_dn_finalcode ?: '-' }}</div></div>
-            <div class="info-row"><div class="info-label">Tanggal SPK</div><div class="info-value">: {{ $spk->rec_datecreated ? $spk->rec_datecreated->format('d M Y') : '-' }}</div></div>
+            <div class="info-row"><div class="info-label">Tanggal SPK</div><div class="info-value">: {{ $spk->rec_datecreated ? $spk->rec_datecreated->wib()->format('d M Y') : '-' }}</div></div>
             <div class="info-row"><div class="info-label">Status Akhir</div><div class="info-value">: {{ strtoupper($spk->drv_status) }}</div></div>
         </div>
         <div class="col">
@@ -182,7 +182,7 @@
                 <tbody>
                     @foreach($spk->events as $evt)
                     <tr>
-                        <td>{{ $evt->rec_datecreated->format('d M Y H:i:s') }}</td>
+                        <td>{{ $evt->rec_datecreated->wib()->format('d M Y H:i:s') }}</td>
                         <td>{{ $eventLabels[$evt->drv_event] ?? strtoupper($evt->drv_event) }}</td>
                         <td>{{ $evt->drv_note ?: '-' }}</td>
                     </tr>
@@ -191,8 +191,8 @@
             </table>
             
             <div style="margin-top: 10px; font-size: 11px;">
-                <strong>Mulai Perjalanan:</strong> {{ $spk->drv_date_start ? $spk->drv_date_start->format('d M Y H:i:s') : '-' }} <br/>
-                <strong>Selesai Perjalanan:</strong> {{ $spk->drv_date_end ? $spk->drv_date_end->format('d M Y H:i:s') : '-' }}
+                <strong>Mulai Perjalanan:</strong> {{ $spk->drv_date_start ? $spk->drv_date_start->wib()->format('d M Y H:i:s') : '-' }} <br/>
+                <strong>Selesai Perjalanan:</strong> {{ $spk->drv_date_end ? $spk->drv_date_end->wib()->format('d M Y H:i:s') : '-' }}
             </div>
         @endif
     </div>
@@ -232,7 +232,7 @@
             <tbody>
                 @foreach($spk->bbmLogs as $bbm)
                 <tr>
-                    <td>{{ $bbm->rec_datecreated->format('d M Y H:i') }}</td>
+                    <td>{{ $bbm->rec_datecreated->wib()->format('d M Y H:i') }}</td>
                     <td>{{ $bbm->spbu ? $bbm->spbu->drv_namelonglat : $bbm->drv_spbu_code }}</td>
                     <td>{{ $bbm->drv_km_spbu ?: '-' }}</td>
                     <td>{{ number_format((float) $bbm->drv_qty, 2, ',', '.') }}</td>

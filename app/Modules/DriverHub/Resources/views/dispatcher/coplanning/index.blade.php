@@ -90,7 +90,7 @@
                         </td>
                         <td class="px-3 py-2 text-right font-semibold text-ink-900">{{ number_format($batch->drv_total_rows) }}</td>
                         <td class="px-3 py-2 text-ink-700">{{ $batch->rec_usercreated ?: '—' }}</td>
-                        <td class="px-3 py-2 text-ink-600 whitespace-nowrap">{{ $batch->rec_datecreated?->format('d M Y H:i') ?: '—' }}</td>
+                        <td class="px-3 py-2 text-ink-600 whitespace-nowrap">{{ $batch->rec_datecreated?->wib()->format('d M Y H:i') ?: '—' }}</td>
                         <td class="px-3 py-2 text-center">
                             <form method="POST" action="{{ route('driver-hub.web.coplanning.destroy', $batch->id) }}"
                                   onsubmit="return confirm('Hapus batch {{ $batch->drv_batch_code }}? Data tidak akan hilang permanen dari database, tapi tidak akan tampil lagi di sini.');">

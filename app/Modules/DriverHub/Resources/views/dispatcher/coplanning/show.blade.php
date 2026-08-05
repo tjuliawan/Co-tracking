@@ -76,7 +76,7 @@
         <div class="flex sm:flex-col sm:items-end justify-between sm:justify-center gap-1 text-sm text-ink-200">
             <p class="flex items-center gap-1.5"><span class="text-ink-400">Total baris</span> <span class="font-semibold text-white">{{ number_format($batch->drv_total_rows) }}</span></p>
             <p class="flex items-center gap-1.5"><span class="text-ink-400">Diimpor oleh</span> <span class="font-semibold text-white">{{ $batch->rec_usercreated ?: '—' }}</span></p>
-            <p class="flex items-center gap-1.5"><span class="text-ink-400">Tanggal</span> <span class="font-semibold text-white">{{ $batch->rec_datecreated?->format('d M Y H:i') ?: '—' }}</span></p>
+            <p class="flex items-center gap-1.5"><span class="text-ink-400">Tanggal</span> <span class="font-semibold text-white">{{ $batch->rec_datecreated?->wib()->format('d M Y H:i') ?: '—' }}</span></p>
         </div>
     </div>
 </section>

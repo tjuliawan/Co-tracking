@@ -46,7 +46,7 @@
             @endif
         </div>
         <div class="sm:text-right text-sm text-ink-200 space-y-1">
-            <p><span class="text-ink-400">Tanggal:</span> {{ $spk->rec_datecreated?->format('d M Y H:i') ?: '—' }}</p>
+            <p><span class="text-ink-400">Tanggal:</span> {{ $spk->rec_datecreated?->wib()->format('d M Y H:i') ?: '—' }}</p>
             <p><span class="text-ink-400">Area:</span> {{ $spk->rec_areacode }} <span class="text-ink-500">·</span> {{ $spk->rec_comcode }}</p>
             <p><span class="text-ink-400">Driver:</span> {{ $spk->driver?->display_name ?: '—' }}</p>
             <p><span class="text-ink-400">Kendaraan:</span> <span class="font-mono">{{ $spk->drv_vehicle_code ?: '—' }}</span></p>
@@ -96,11 +96,11 @@
                 </div>
                 <div>
                     <dt class="text-ink-500 text-xs uppercase tracking-wide mb-0.5">Mulai</dt>
-                    <dd>{{ $spk->drv_date_start?->format('d M Y H:i') ?: '—' }}</dd>
+                    <dd>{{ $spk->drv_date_start?->wib()->format('d M Y H:i') ?: '—' }}</dd>
                 </div>
                 <div>
                     <dt class="text-ink-500 text-xs uppercase tracking-wide mb-0.5">Selesai</dt>
-                    <dd>{{ $spk->drv_date_end?->format('d M Y H:i') ?: '—' }}</dd>
+                    <dd>{{ $spk->drv_date_end?->wib()->format('d M Y H:i') ?: '—' }}</dd>
                 </div>
             </dl>
         </section>
@@ -116,7 +116,7 @@
                 </div>
                 <span class="text-[11px] text-ink-500">
                     Sinkron terakhir:
-                    <span class="text-ink-700 font-medium">{{ $spk->drv_rcm_synced_at?->format('d M Y H:i') ?: 'belum pernah' }}</span>
+                    <span class="text-ink-700 font-medium">{{ $spk->drv_rcm_synced_at?->wib()->format('d M Y H:i') ?: 'belum pernah' }}</span>
                 </span>
             </header>
             @php
@@ -751,7 +751,7 @@
                                     @endphp
                                     <tr class="border-t border-ink-100 align-top">
                                         <td class="px-5 py-3 text-xs text-ink-700 whitespace-nowrap">
-                                            {{ $b->rec_datecreated?->format('d M H:i') }}
+                                            {{ $b->rec_datecreated?->wib()->format('d M H:i') }}
                                         </td>
                                         <td class="px-5 py-3">
                                             <div class="font-mono text-xs">{{ $b->drv_spbu_code }}</div>
@@ -769,7 +769,7 @@
                                             @if ($b->drv_approved_at)
                                                 <div class="text-[10px] text-ink-500 mt-1">
                                                     oleh {{ $b->drv_approved_by }}<br>
-                                                    {{ $b->drv_approved_at->format('d M H:i') }}
+                                                    {{ $b->drv_approved_at->wib()->format('d M H:i') }}
                                                 </div>
                                             @endif
                                             @if ($b->drv_rejection_reason)
@@ -878,7 +878,7 @@
                     <p class="mt-0.5">
                         <span class="text-amber-600">Disetujui oleh:</span> {{ $spk->closedViaRequest->drv_approved_by ?: '—' }}
                         @if ($spk->closedViaRequest->drv_approved_at)
-                            · {{ $spk->closedViaRequest->drv_approved_at->format('d M Y H:i') }}
+                            · {{ $spk->closedViaRequest->drv_approved_at->wib()->format('d M Y H:i') }}
                         @endif
                     </p>
                 </div>
@@ -992,9 +992,9 @@
                             <span class="ml-1 font-semibold text-ink-900">{{ $tripTotalDur ?? '—' }}</span>
                         </div>
                         <div class="text-[10px] text-ink-500">
-                            {{ $tripStart->format('d M H:i') }}
+                            {{ $tripStart->wib()->format('d M H:i') }}
                             @if ($eventTimes->get('scan_close'))
-                                → {{ $eventTimes->get('scan_close')->format('H:i') }}
+                                → {{ $eventTimes->get('scan_close')->wib()->format('H:i') }}
                             @elseif (! $isTerminal)
                                 → berjalan
                             @endif
@@ -1066,7 +1066,7 @@
                                 <p class="text-[11px] {{ $reached ? 'text-ink-500' : 'text-ink-400' }} mt-0.5">{{ $s['hint'] }}</p>
                                 @if ($ts)
                                     <p class="text-[10px] text-emerald-600 mt-0.5 font-medium">
-                                        ✓ {{ $ts->format('d M Y H:i') }}
+                                        ✓ {{ $ts->wib()->format('d M Y H:i') }}
                                     </p>
                                 @endif
                             </div>
@@ -1078,7 +1078,7 @@
                     <div class="mt-4 flex items-start gap-2 px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-800">
                         <svg class="w-4 h-4 flex-none text-emerald-600 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
                         <div>
-                            <span>SPK sudah selesai (closed) pada {{ $spk->drv_date_end?->format('d M Y H:i') ?: '—' }}.</span>
+                            <span>SPK sudah selesai (closed) pada {{ $spk->drv_date_end?->wib()->format('d M Y H:i') ?: '—' }}.</span>
                             @if ($spk->drv_nomor_rekening)
                                 <span class="block mt-1 font-medium">
                                     Nomor Rekening Driver: <span class="font-mono tracking-wide">{{ $spk->drv_nomor_rekening }}</span>

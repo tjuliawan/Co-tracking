@@ -211,7 +211,7 @@
                                 <div class="text-[11px] text-ink-400 font-mono">DN {{ $spk->drv_tr_dn_finalcode }}</div>
                             @endif
                             <div class="text-[11px] text-ink-400">
-                                {{ optional($spk->rec_datecreated)->format('d M Y H:i') }}
+                                {{ optional($spk->rec_datecreated?->wib())->format('d M Y H:i') }}
                             </div>
                         </td>
                         <td class="px-3 py-2">
