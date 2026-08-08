@@ -2,6 +2,7 @@
 
 use App\Modules\DriverHub\Http\Controllers\Api\V1\AppVersionController;
 use App\Modules\DriverHub\Http\Controllers\Api\V1\AuthController;
+use App\Modules\DriverHub\Http\Controllers\Api\V1\DriverInOutController;
 use App\Modules\DriverHub\Http\Controllers\Api\V1\LookupController;
 use App\Modules\DriverHub\Http\Controllers\Api\V1\SpkController;
 use Illuminate\Support\Facades\Route;
@@ -44,6 +45,16 @@ Route::prefix('api/v1/driver-hub')
                 ->name('auth.me');
             Route::post('auth/update-password', [AuthController::class, 'updatePassword'])
                 ->name('auth.update-password');
+
+            // Check-in/out driver (drv_inout_controll) — gerbang tombol
+            // "Scan SPK" di Home: driver wajib scan QR Pool sebelum boleh
+            // klaim SPK baru. Checkout otomatis saat SPK closed (SpkObserver).
+            Route::get('inout/status', [DriverInOutController::class, 'status'])
+                ->name('inout.status');
+            Route::post('inout/checkin', [DriverInOutController::class, 'checkin'])
+                ->name('inout.checkin');
+            Route::post('inout/skip', [DriverInOutController::class, 'skip'])
+                ->name('inout.skip');
 
             // ----- SPK modern (drv_tr_spk_h) — satu-satunya flow trip -----
             Route::get('spk', [SpkController::class, 'index'])
