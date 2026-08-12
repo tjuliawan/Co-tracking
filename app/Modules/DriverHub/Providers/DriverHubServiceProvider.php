@@ -3,6 +3,8 @@
 namespace App\Modules\DriverHub\Providers;
 
 use App\Modules\DriverHub\Http\Middleware\DevTokenAuth;
+use App\Modules\DriverHub\Models\Spk;
+use App\Modules\DriverHub\Observers\SpkObserver;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Carbon;
@@ -23,6 +25,11 @@ class DriverHubServiceProvider extends ServiceProvider
         // Migration selalu dimuat agar `php artisan migrate` ikut jalankan
         // walaupun feature flag dimatikan (supaya rollback aman).
         $this->loadMigrationsFrom(__DIR__ . '/../Database/Migrations');
+
+        // Didaftarkan tanpa syarat (bukan di bawah gate feature flag di bawah)
+        // karena console command (ExpireSpkCommand, dll) tetap mengubah Spk
+        // lepas dari status flag API driver_hub.enabled.
+        Spk::observe(SpkObserver::class);
 
         // Semua timestamp (rec_datecreated, drv_date_start/end, dst) disimpan
         // UTC (config('app.timezone') = 'UTC') — sengaja, best practice

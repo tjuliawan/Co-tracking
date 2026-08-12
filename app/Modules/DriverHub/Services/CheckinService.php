@@ -94,8 +94,20 @@ class CheckinService
                 $control->save();
             }
 
-            // Idempotent: driver yang sama check-in ulang setelah sukses → return existing.
-            if ($control->register_status === DriverInOutControl::REGISTER_IN) {
+            // Idempotent: driver yang sama check-in ulang HARI INI setelah sukses →
+            // return existing tanpa update. SENGAJA ikut cek tanggal checkin_at
+            // (bukan cuma register_status) — kalau cuma cek status, driver yang
+            // checkin lalu TIDAK PERNAH dapat SPK (jadi tidak pernah auto-checkout
+            // lewat SpkObserver) bakal terkunci selamanya di status IN, dan scan
+            // ulang di hari-hari berikutnya selalu di-skip sebagai "sudah checkin"
+            // padahal checkin_at-nya sudah basi berhari-hari. Lihat laporan bug:
+            // driver checkin 7 Agu, checkin_at tidak pernah berubah walau scan
+            // ulang tanggal 11-12 Agu.
+            $checkedInToday = $control->register_status === DriverInOutControl::REGISTER_IN
+                && $control->checkin_at !== null
+                && $control->checkin_at->toDateString() === now()->wib()->toDateString();
+
+            if ($checkedInToday) {
                 return [
                     'control'    => $control,
                     'distance_m' => 0.0,
